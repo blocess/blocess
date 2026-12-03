@@ -73,6 +73,10 @@ export const rendererCss = `${iconCss}${actorCss}
 .blc-btn .blc-icon { font-size: 14px; }
 .blc-btn:hover { background: #e9eff8; }
 .blc-btn.is-quiet { color: #8a94a3; background: transparent; }
+/* 操作のアイコンは、カードに pointer を載せるか、カードの中を入力している間だけ見せる。hover の無い端末 (touch) では常に見せる */
+@media (hover: hover) {
+  .blc-card:not(:hover):not(:focus-within) .blc-btn:not(.is-on) { opacity: 0; }
+}
 .blc-link { padding: 0; border: 0; background: none; color: #4a6fa5; font: inherit; font-size: 11px; cursor: pointer; }
 /* 右端の + (次のブロック) と左端の + (「いつ」の追加)。ブロックの枠の内側に置く。 */
 .blc-handle { position: absolute; right: -11px; top: 50%; margin-top: -9px; cursor: crosshair; }

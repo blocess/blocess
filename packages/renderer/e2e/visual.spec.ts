@@ -204,3 +204,20 @@ test("scroll で移動し、Cmd を押しながらの scroll で拡大縮小し�
   expect(Math.round(moved.x - from.x)).toBe(-100);
   expect(Math.round(moved.y - from.y)).toBe(-60);
 });
+
+test("操作のアイコンは、カードに pointer を載せている間だけ見える", async ({ page }) => {
+  await open(page, "fixture=invoice&expanded=all&view=40,40,1");
+  const card = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
+  const other = page.locator('.blc-card:has(input.blc-name[value="入力と提出"])');
+  const opacity = (target: typeof card) =>
+    target.getByRole("button", { name: "次のブロックを追加" }).first().evaluate((element) => getComputedStyle(element).opacity);
+  expect(await opacity(card)).toBe("0");
+  await card.hover({ position: { x: 120, y: 12 } });
+  expect(await opacity(card)).toBe("1");
+  expect(await opacity(other)).toBe("0");
+  await expect(page).toHaveScreenshot("hover-actions.png");
+  // カードの中を入力している間は、pointer が離れても見える
+  await card.locator("input.blc-name").focus();
+  await page.mouse.move(1270, 790);
+  expect(await opacity(card)).toBe("1");
+});
