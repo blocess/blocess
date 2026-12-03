@@ -8,6 +8,7 @@
  *      B には、ブロックとのつなぎ目 (パスの始まりのごく短い間) の印を描く。
  *    - 矢印の先の三角: 縁から内側へ深くなるくぼみ。
  *    - ブロック: 角を丸めた四角の内側が高さ 1 の台で、縁から外へなだらかに下る。
+ *    - 選択中のブロック: 浮き出させず、押し込む。縁から内側へ下り、内側は深さ 1 の平らな底になる (A)。
  *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、なめらかにつながる。
  * 2. 光: 高さの傾きから面の向き (法線) を出し、左上の光に向いた斜面を明るく、背いた斜面を暗くする。
  *    溝の影と光を先に描き、その上にブロックの斜面の影と光を重ねる。ブロックの影は、その中を通る溝にも落ちるので、
@@ -102,6 +103,12 @@ void main() {
     // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
     float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
     outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
+  } else if (vKind > 2.5) {
+    // 選択中のブロック: 押し込んだくぼみ。縁のすぐ内側が最も急で、内側へ入るほどなだらかになり、平らな底に着く
+    float signedDistance = toRoundedBox(vPosition, vFirst, vSecond, vThird.x);
+    float remaining = 1.0 - clamp(-signedDistance / uRaiseWidth, 0.0, 1.0);
+    float pressed = signedDistance < 0.0 ? vThird.y * (1.0 - remaining * remaining) : 0.0;
+    outColor = vec4(0.0, 0.0, 0.0, pressed);
   } else {
     // ブロック: 内側は高さ 1 の台。縁から外へ、uRaiseWidth の間で下る。
     // 縁のすぐ外が最も急で、離れるほどなだらかになる (影と光が、縁で最も濃く、外へ消えていく)。
@@ -142,14 +149,16 @@ uniform float uSeamLight;
 out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
-  // texture の v は上向きなので、画面の下は v を減らす向き。R がくぼみの深さ、G が浮き出しの高さ
-  vec2 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rg;
-  vec2 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rg;
-  vec2 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rg;
-  vec2 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rg;
+  // texture の v は上向きなので、画面の下は v を減らす向き。
+  // R が溝の深さ、G がブロックの浮き出しの高さ、A が選択中のブロックを押し込んだ深さ
+  vec4 left = texture(uHeight, vUv - vec2(texel.x, 0.0));
+  vec4 right = texture(uHeight, vUv + vec2(texel.x, 0.0));
+  vec4 up = texture(uHeight, vUv + vec2(0.0, texel.y));
+  vec4 down = texture(uHeight, vUv - vec2(0.0, texel.y));
   // 画面の座標での傾き (それぞれの幅あたり)
   vec2 grooveSlope = vec2(right.r - left.r, down.r - up.r) * 0.5 * uHalfWidth;
-  vec2 raiseSlope = vec2(right.g - left.g, down.g - up.g) * 0.5 * uRaiseWidth;
+  // ブロックの面の高さは「浮き出し - 押し込み」
+  vec2 raiseSlope = vec2((right.g - right.a) - (left.g - left.a), (down.g - down.a) - (up.g - up.a)) * 0.5 * uRaiseWidth;
   // 光は左上の手前から
   vec3 light = normalize(vec3(-1.0, -1.0, 1.4));
   // 溝だけの面と、ブロックだけの面で、平らな面との明るさの差を別々に出す。正なら光が当たる斜面、負なら影になる斜面
@@ -242,7 +251,7 @@ function setUp(): Programs | null {
     const light = link(gl, LIGHT_VERTEX, LIGHT_FRAGMENT);
 
     // 線分 1 本、三角 1 つ、ブロック 1 つにつき、それを囲む四角形 (三角形 2 枚、6 頂点)。
-    // 頂点ごとに「位置、図形の値 3 組、種類 (0: 線分、1: 三角、2: ブロック)」を持つ
+    // 頂点ごとに「位置、図形の値 3 組、種類 (0: 線分、1: 三角、2: ブロック、3: 選択中のブロック)」を持つ
     const depthArray = gl.createVertexArray() as WebGLVertexArrayObject;
     const depthBuffer = gl.createBuffer() as WebGLBuffer;
     gl.bindVertexArray(depthArray);
@@ -354,12 +363,17 @@ function writeTriangle(out: Float32Array, at: number, points: ArrayLike<number>,
   );
 }
 
-/** ブロックを囲む四角形。縁から外へ下る斜面の分だけ、ブロックより大きい。 */
+/** ブロック 1 つを表す数の個数 (renderRelief に渡す boxes の並び) */
+export const FLOATS_PER_BOX = 7;
+
+/** ブロックを囲む四角形。縁から外へ下る斜面の分だけ、ブロックより大きい (押し込むブロックは、内側だけなので広げない)。 */
 function writeBox(out: Float32Array, at: number, boxes: ArrayLike<number>, from: number, margin: number): void {
   const x = boxes[from] as number;
   const y = boxes[from + 1] as number;
   const width = boxes[from + 2] as number;
   const height = boxes[from + 3] as number;
+  const pressed = (boxes[from + 6] as number) > 0.5;
+  if (pressed) margin = 1;
   writeQuad(
     out,
     at,
@@ -369,7 +383,7 @@ function writeBox(out: Float32Array, at: number, boxes: ArrayLike<number>, from:
       [x - margin, y + height + margin],
       [x + width + margin, y + height + margin],
     ],
-    [x + width / 2, y + height / 2, width / 2, height / 2, boxes[from + 4] as number, boxes[from + 5] as number, 2],
+    [x + width / 2, y + height / 2, width / 2, height / 2, boxes[from + 4] as number, boxes[from + 5] as number, pressed ? 3 : 2],
   );
 }
 
@@ -378,7 +392,7 @@ export interface ReliefShapes {
   segments: Float32Array;
   /** 矢印の先の三角の並び (3 点の x, y を画面の pixel で、三角の数だけ) */
   triangles: Float32Array;
-  /** ブロックの並び (x, y, 幅, 高さ, 角の丸みを画面の pixel で、濃さを 0〜1 で、ブロックの数だけ) */
+  /** ブロックの並び (x, y, 幅, 高さ, 角の丸みを画面の pixel で、濃さを 0〜1 で、押し込むなら 1・浮き出させるなら 0 を、ブロックの数だけ) */
   boxes: Float32Array;
 }
 
@@ -414,7 +428,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   // 1. 高さの地図
   const segmentCount = segments.length / FLOATS_PER_SEGMENT;
   const triangleCount = triangles.length / 6;
-  const boxCount = boxes.length / 6;
+  const boxCount = boxes.length / FLOATS_PER_BOX;
   const count = segmentCount + triangleCount + boxCount;
   const vertices = new Float32Array(count * FLOATS_PER_QUAD);
   for (let i = 0; i < segmentCount; i++) {
@@ -433,7 +447,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
     );
   }
   for (let i = 0; i < triangleCount; i++) writeTriangle(vertices, (segmentCount + i) * FLOATS_PER_QUAD, triangles, i * 6);
-  for (let i = 0; i < boxCount; i++) writeBox(vertices, (segmentCount + triangleCount + i) * FLOATS_PER_QUAD, boxes, i * 6, style.raiseWidth + 1);
+  for (let i = 0; i < boxCount; i++) writeBox(vertices, (segmentCount + triangleCount + i) * FLOATS_PER_QUAD, boxes, i * FLOATS_PER_BOX, style.raiseWidth + 1);
   gl.bindFramebuffer(gl.FRAMEBUFFER, p.target);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);

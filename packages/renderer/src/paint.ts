@@ -2,7 +2,7 @@
 import type { Diagram } from "@blocess/core";
 import type { LayoutResult, Point } from "@blocess/layout";
 import { laneNodeId } from "./actor.tsx";
-import { FLOATS_PER_SEGMENT, renderRelief, type ReliefStyle } from "./relief.ts";
+import { FLOATS_PER_BOX, FLOATS_PER_SEGMENT, renderRelief, type ReliefStyle } from "./relief.ts";
 
 export interface View {
   x: number;
@@ -29,7 +29,6 @@ const THEME = {
   /** 引きずっている間の点線と、shader が使えないときのパス */
   edge: "rgba(0, 0, 0, 0.75)",
   accent: "#2f5fd0",
-  accentGlow: "rgba(47, 95, 208, 0.45)",
 };
 const CORNER = 8;
 /** ブロックの角の丸み (styles.module.css の .card と合わせる) */
@@ -347,11 +346,20 @@ export function paintDiagram(
     triangles[index * 2] = toPixelX(point.x);
     triangles[index * 2 + 1] = toPixelY(point.y);
   });
-  const faceBoxes = new Float32Array(faces.length * 6);
+  // 選択中のブロックは、浮き出させず、押し込む
+  const faceBoxes = new Float32Array(faces.length * FLOATS_PER_BOX);
   faces.forEach((face, index) => {
     faceBoxes.set(
-      [toPixelX(face.x), toPixelY(face.y), face.width * pixelScale, face.height * pixelScale, CARD_RADIUS * pixelScale, face.alpha],
-      index * 6,
+      [
+        toPixelX(face.x),
+        toPixelY(face.y),
+        face.width * pixelScale,
+        face.height * pixelScale,
+        CARD_RADIUS * pixelScale,
+        face.alpha,
+        face.selected ? 1 : 0,
+      ],
+      index * FLOATS_PER_BOX,
     );
   });
   // 動きの途中は、パスを最終の位置に薄く描き、終わりに向けて濃くする
@@ -380,7 +388,8 @@ export function paintDiagram(
     // shader が使えない環境では、2D の影と、線と塗りで描く
     for (const face of faces) {
       ctx.globalAlpha = face.alpha;
-      paintRaised(ctx, pixelScale, face, CARD_RADIUS);
+      if (face.selected) paintSunken(ctx, pixelScale, face, CARD_RADIUS, 4);
+      else paintRaised(ctx, pixelScale, face, CARD_RADIUS);
     }
     ctx.globalAlpha = pathAmount;
     ctx.lineWidth = 1.5;
@@ -398,18 +407,6 @@ export function paintDiagram(
       ctx.lineTo((heads[i + 2] as Point).x, (heads[i + 2] as Point).y);
       ctx.fill();
     }
-  }
-  // 選択中のブロックは、縁を差し色で光らせる
-  for (const face of faces) {
-    if (!face.selected) continue;
-    ctx.globalAlpha = face.alpha;
-    ctx.beginPath();
-    ctx.roundRect(face.x, face.y, face.width, face.height, CARD_RADIUS);
-    setShadow(ctx, pixelScale, THEME.accentGlow, 0, 8);
-    ctx.strokeStyle = THEME.accent;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    clearShadow(ctx);
   }
   ctx.globalAlpha = 1;
   ctx.setLineDash([]);

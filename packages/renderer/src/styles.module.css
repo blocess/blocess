@@ -279,8 +279,9 @@
 }
 
 .card.selected {
-  /* 選択中の光は、paint.ts が canvas に描く */
+  /* 選択中のブロックは、押し込んで見せる。くぼみの影と光は shader (relief.ts) が描くので、面を透かす */
   outline: none;
+  background: transparent;
 }
 
 .frameHead.selected {
