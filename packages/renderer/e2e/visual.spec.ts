@@ -78,10 +78,24 @@ test("成果の + を引きずると、既存のブロックにつながる", as
 test("親を閉じると 1 枚のブロックになり、開くと枠になる", async ({ page }) => {
   await open(page, "fixture=invoice&view=40,40,1");
   await expect(page.locator(".blc-card")).toHaveCount(3);
-  await page.getByRole("button", { name: "開く", exact: true }).click();
+  const openButton = page.getByRole("button", { name: "開く", exact: true });
+  const name = page.getByPlaceholder("業務の名前");
+  const fontSize = (): Promise<string> => name.evaluate((element) => getComputedStyle(element).fontSize);
+  const closed = { button: await openButton.boundingBox(), name: await name.boundingBox(), fontSize: await fontSize() };
+  await openButton.click();
   await expect(page.locator(".blc-card")).toHaveCount(4);
   await expect(page.locator(".blc-frame-head")).toHaveCount(1);
-  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  // 開閉しても見出し (ボタンと名前) の位置が動かない。続けて同じ場所を押せる
+  const closeButton = page.getByRole("button", { name: "閉じる", exact: true });
+  const opened = { button: await closeButton.boundingBox(), name: await name.boundingBox() };
+  expect({ x: opened.button?.x, y: opened.button?.y }).toEqual({ x: closed.button?.x, y: closed.button?.y });
+  expect({ x: opened.name?.x, y: opened.name?.y, height: opened.name?.height }).toEqual({
+    x: closed.name?.x,
+    y: closed.name?.y,
+    height: closed.name?.height,
+  });
+  expect(await fontSize()).toBe(closed.fontSize);
+  await closeButton.click();
   await expect(page.locator(".blc-card")).toHaveCount(3);
 });
 

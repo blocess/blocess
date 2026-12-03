@@ -85,6 +85,8 @@ export const rendererCss = `${iconCss}${actorCss}
 .blc-lane-text strong { overflow-wrap: anywhere; font-weight: 600; }
 .blc-lane-text small { font-size: 11px; color: #6b7686; }
 
-.blc-frame-head { display: flex; align-items: center; gap: 4px; height: ${FRAME_HEADER_HEIGHT}px; padding: 0 10px; }
-.blc-frame-head .blc-name { font-size: 13px; }
+.blc-frame-head { display: flex; align-items: center; gap: 4px; height: ${FRAME_HEADER_HEIGHT}px;
+  /* 閉じた親のカード (枠線 1px + padding 8px 14px) と見出しの位置をそろえ、開閉でボタンと名前が動かないようにする */
+  padding: 8px 15px 0; }
+.blc-root.is-compact .blc-frame-head { padding-top: 0; }
 `;
