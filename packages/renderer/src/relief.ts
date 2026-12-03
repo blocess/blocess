@@ -3,10 +3,9 @@
  *
  * 線や面は塗らない。高さの地図を作り、その傾きに左上からの光を当てて、影と光だけを出す。
  *
- * 1. 高さ: texture の channel に、くぼみの深さ (R)、ブロックの浮き出しの高さ (G)、パスの始まりの筋の高さ (B) を描く。
+ * 1. 高さ: texture の 2 つの channel に、くぼみの深さ (R) と浮き出しの高さ (G) を描く。
  *    - 線分: 線分からの距離で決まる深さ (中心で 1、縁で 0)。
- *      ただし、パスの始まり (ブロックから出てすぐ) は、溝ではなく盛り上がった筋にする (B)。
- *      筋は道筋に沿って緩やかに低くなり、入れ替わりに溝が深くなる (線が、浮き出たブロックの側面から生えて、地の下へ下っていく)。
+ *      パスの始まり (ブロックから出てすぐ) は浅く、進むにつれて本来の深さになる (ブロックの側面から、溝が緩やかに下っていく)。
  *    - 矢印の先の三角: 縁から内側へ深くなるくぼみ。
  *    - ブロック: 角を丸めた四角の内側が高さ 1 の台で、縁から外へなだらかに下る。
  *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、なめらかにつながる。
@@ -49,8 +48,9 @@ uniform float uHalfWidth;
 uniform float uRaiseWidth;
 /** 溝の濃さ (0〜1)。配置が動いている途中は、溝を浅くして薄く見せる */
 uniform float uGrooveAmount;
-/** パスの始まりで、盛り上がった筋が地まで下る長さ */
+/** パスの始まりで、溝が本来の深さになるまでの長さと、始まりの深さ (本来の深さに対する比) */
 uniform float uGrowLength;
+uniform float uRootDepth;
 out vec4 outColor;
 
 /** 角を丸めた四角の縁までの、符号付きの距離 (内側が負) */
@@ -92,12 +92,12 @@ void main() {
     float t = clamp(dot(vPosition - vFirst, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
     float distance = length(vPosition - (vFirst + along * t));
     float travelled = mix(vThird.x, vThird.y, t);
-    // 溝の断面は、縁と底でなだらかになる U 字。パスの始まりでは浅く、進むにつれて本来の深さになる
-    float carved = smoothstep(uGrowLength * 0.35, uGrowLength, travelled);
+    // 溝の断面は、縁と底でなだらかになる U 字。
+    // パスの始まり (ブロックから出てすぐ) は浅く、進むにつれて本来の深さになる。
+    // ブロックの側面から、溝が緩やかに下っていく。根元は影が薄いので、ブロックの影とくっきり分かれない
+    float carved = mix(uRootDepth, 1.0, smoothstep(0.0, uGrowLength, travelled));
     float depth = (1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth)) * carved;
-    // パスの始まりは、溝と同じ幅の、盛り上がった筋。ブロックから離れるにつれて低くなる
-    float ridge = (1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth)) * (1.0 - smoothstep(0.0, uGrowLength, travelled));
-    outColor = vec4(depth, 0.0, ridge, 0.0) * uGrooveAmount;
+    outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
   } else if (vKind < 1.5) {
     // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
     float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
@@ -135,36 +135,25 @@ uniform vec3 uLightColor;
 uniform vec3 uShadeColor;
 uniform float uLightGain;
 uniform float uShadeGain;
-/** ブロックの影が、その中を通る溝を暗くする強さ */
-uniform float uCastGain;
 out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
   // texture の v は上向きなので、画面の下は v を減らす向き。R がくぼみの深さ、G が浮き出しの高さ
-  vec3 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rgb;
-  vec3 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rgb;
-  vec3 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rgb;
-  vec3 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rgb;
+  vec2 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rg;
+  vec2 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rg;
+  vec2 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rg;
+  vec2 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rg;
   // 画面の座標での傾き (それぞれの幅あたり)
   vec2 grooveSlope = vec2(right.r - left.r, down.r - up.r) * 0.5 * uHalfWidth;
   vec2 raiseSlope = vec2(right.g - left.g, down.g - up.g) * 0.5 * uRaiseWidth;
-  // パスの始まりの筋は、溝と同じ幅で、溝と同じ急さ (向きだけが逆)
-  vec2 ridgeSlope = vec2(right.b - left.b, down.b - up.b) * 0.5 * uHalfWidth;
-  // 面の高さは「浮き出し + 筋 - くぼみ」。法線は、低くなる向きに傾く。
-  // 傾きは足し合わせるので、筋がブロックの縁の斜面と重なる場所でも、折り目はできない
-  vec3 normal = normalize(vec3((grooveSlope - ridgeSlope) * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
+  // 面の高さは「浮き出し - くぼみ」。法線は、低くなる向きに傾く
+  vec3 normal = normalize(vec3(grooveSlope * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
   // 光は左上の手前から
   vec3 light = normalize(vec3(-1.0, -1.0, 1.4));
   // 平らな面との明るさの差。正なら光が当たる斜面、負なら影になる斜面
   float difference = dot(normal, light) - light.z;
   float lit = clamp(difference * uLightGain, 0.0, 1.0);
   float shaded = clamp(-difference * uShadeGain, 0.0, 1.0);
-  // ブロックが落とす影の中を通る溝は、影の分だけ全体を暗くし、光を弱める。
-  // ブロックだけの斜面から影の濃さを出し、その場所の溝の深さを掛ける
-  vec3 raisedNormal = normalize(vec3(-raiseSlope * uRaiseSteepness, 1.0));
-  float dimming = clamp(-(dot(raisedNormal, light) - light.z) * uShadeGain * uCastGain, 0.0, 1.0) * texture(uHeight, vUv).r;
-  shaded = clamp(shaded + dimming, 0.0, 1.0);
-  lit *= 1.0 - dimming;
   // 影の上に光を重ねる (色には透明度を掛けておく)
   vec4 color = vec4(uShadeColor * shaded, shaded);
   color = color * (1.0 - lit) + vec4(uLightColor * lit, lit);
@@ -180,15 +169,15 @@ export interface ReliefStyle {
   raiseSteepness: number;
   /** 溝の濃さ (0〜1) */
   grooveAmount: number;
-  /** パスの始まりで、盛り上がった筋が地まで下る長さ (画面の pixel) */
+  /** パスの始まりで、溝が本来の深さになるまでの長さ (画面の pixel) */
   growLength: number;
+  /** パスの始まりの溝の深さ (本来の深さに対する比) */
+  rootDepth: number;
   /** 光と影の色 (0〜1 の RGB) と、強さ */
   lightColor: readonly [number, number, number];
   shadeColor: readonly [number, number, number];
   lightGain: number;
   shadeGain: number;
-  /** ブロックの影が、その中を通る溝を暗くする強さ */
-  castGain: number;
 }
 
 interface Programs {
@@ -435,6 +424,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform1f(gl.getUniformLocation(p.depth, "uRaiseWidth"), style.raiseWidth);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uGrooveAmount"), style.grooveAmount);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uGrowLength"), style.growLength);
+  gl.uniform1f(gl.getUniformLocation(p.depth, "uRootDepth"), style.rootDepth);
   gl.bindVertexArray(p.depthArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, p.depthBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
@@ -460,7 +450,6 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform3f(gl.getUniformLocation(p.light, "uShadeColor"), ...style.shadeColor);
   gl.uniform1f(gl.getUniformLocation(p.light, "uLightGain"), style.lightGain);
   gl.uniform1f(gl.getUniformLocation(p.light, "uShadeGain"), style.shadeGain);
-  gl.uniform1f(gl.getUniformLocation(p.light, "uCastGain"), style.castGain);
   gl.bindVertexArray(p.lightArray);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.bindVertexArray(null);
