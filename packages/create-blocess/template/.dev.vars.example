@@ -1,0 +1,4 @@
+# 手元で動かすときの設定。.dev.vars に copy して使う。
+# ACCESS_TEAM_DOMAIN が空で、かつ localhost で動いているときだけ、DEV_USER_EMAIL の人として扱う。
+DEV_USER_EMAIL=editor@example.com
+EDITOR_EMAILS=editor@example.com

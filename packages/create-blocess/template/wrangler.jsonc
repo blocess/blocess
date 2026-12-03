@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "__NAME__",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "__NAME__",
+      // deploy の前に `pnpm wrangler d1 create __NAME__` で作り、表示された ID に置き換える
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      // 表の定義は blocess の package に入っている
+      "migrations_dir": "node_modules/@blocess/app/migrations"
+    }
+  ]
+  // 次の 3 つは `pnpm wrangler secret put` で設定する (この file には書かない)
+  //   ACCESS_TEAM_DOMAIN  例: example.cloudflareaccess.com
+  //   ACCESS_AUD          Cloudflare Access の application の AUD tag
+  //   EDITOR_EMAILS       編集できる人の email (複数ならカンマ区切り)
+}

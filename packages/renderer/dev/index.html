@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>blocess renderer</title>
+    <style>
+      html, body, #root { margin: 0; height: 100%; }
+      :root { --blc-font: "Noto Sans JP Variable", sans-serif; }
+      /* 文章の組み方は app の body と同じにする (font だけは、比較が環境に左右されないよう同梱のものにする) */
+      body { overflow-wrap: anywhere; word-break: normal; line-break: strict; text-autospace: normal; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

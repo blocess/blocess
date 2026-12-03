@@ -1,0 +1,182 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** 見本データを開き、全カードの計測と描画が終わるまで待つ。 */
+async function open(page: Page, query: string): Promise<void> {
+  await page.goto(`/?${query}`);
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("canvas.blc-canvas");
+    return canvas?.dataset.measured === "true" && Number(canvas.dataset.paints ?? 0) > 0 && document.fonts.status === "loaded";
+  });
+}
+
+const cases: [name: string, query: string][] = [
+  ["empty", "fixture=empty"],
+  ["invoice-collapsed", "fixture=invoice"],
+  ["invoice-expanded", "fixture=invoice&expanded=all"],
+  ["invoice-readonly", "fixture=invoice&expanded=all&readonly=1"],
+  ["chain16", "fixture=chain16"],
+  ["nested-collapsed", "fixture=nested"],
+  ["nested-expanded", "fixture=nested&expanded=all"],
+  ["zoomed", "fixture=invoice&expanded=all&view=-200,-150,2"],
+  ["findings", "fixture=invoice&expanded=all&findings=1"],
+  ["join", "fixture=join"],
+  ["compact", "fixture=invoice&expanded=all&view=60,40,0.4"],
+  ["compact-big300", "fixture=big300"],
+  ["lanes-collapsed", "fixture=invoice&mode=lanes"],
+  ["lanes-expanded", "fixture=invoice&expanded=all&mode=lanes"],
+];
+
+for (const [name, query] of cases) {
+  test(`見た目: ${name}`, async ({ page }) => {
+    await open(page, query);
+    await expect(page).toHaveScreenshot(`${name}.png`);
+  });
+}
+
+test("空のブロックから、+ で次のブロックを作り、その場で入力できる", async ({ page }) => {
+  await open(page, "fixture=empty&view=40,40,1");
+  await expect(page.locator(".blc-card")).toHaveCount(1);
+
+  // canvas に描かれた + を、実際の mouse 操作で押す
+  await page.getByRole("button", { name: "次のブロックを追加" }).click();
+  await expect(page.locator(".blc-card")).toHaveCount(2);
+
+  const what = page.getByPlaceholder("何を").first();
+  await what.click();
+  await page.keyboard.type("雛形をダウンロードする");
+  await expect(what).toHaveValue("雛形をダウンロードする");
+
+  const who = page.getByPlaceholder("誰が").first();
+  await who.click();
+  await page.keyboard.type("経理チーム");
+  await page.keyboard.press("Enter");
+  await expect(who).toHaveValue("経理チーム");
+
+  // 新しいブロックの「いつ」は、元のブロックの成果につながっている
+  await page.getByPlaceholder("成果").first().fill("雛形を共有する");
+  await expect(page.locator(".blc-card").nth(1)).toContainText("「雛形を共有する」 のあと");
+  await expect(page).toHaveScreenshot("edited.png");
+});
+
+test("成果の + を引きずると、既存のブロックにつながる", async ({ page }) => {
+  await open(page, "fixture=invoice&expanded=all&view=40,40,1");
+  const target = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
+  await expect(target.locator("[data-trigger-id]")).toHaveCount(2);
+  const handle = page
+    .locator('.blc-card:has(input.blc-name[value="顧客アカウントを発行する"])')
+    .getByRole("button", { name: "次のブロックを追加" });
+  const from = (await handle.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 20, { steps: 8 });
+  await page.mouse.up();
+  await expect(target.locator("[data-trigger-id]")).toHaveCount(3);
+  await expect(target).toContainText("「削除予定リストに追加する」 のあと");
+});
+
+test("親を閉じると 1 枚のブロックになり、開くと枠になる", async ({ page }) => {
+  await open(page, "fixture=invoice&view=40,40,1");
+  await expect(page.locator(".blc-card")).toHaveCount(3);
+  await page.getByRole("button", { name: "開く", exact: true }).click();
+  await expect(page.locator(".blc-card")).toHaveCount(4);
+  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  await expect(page.locator(".blc-card")).toHaveCount(3);
+});
+
+test("閲覧者の画面では、追加や削除の操作が出ない", async ({ page }) => {
+  await open(page, "fixture=invoice&expanded=all&readonly=1");
+  await expect(page.getByRole("button", { name: "次のブロックを追加" })).toHaveCount(0);
+  await expect(page.getByPlaceholder("何を").first()).not.toBeEditable();
+});
+
+test("詳細を開いて所要時間・費用・課題を入れると、閉じた状態でも要約が見える", async ({ page }) => {
+  await open(page, "fixture=empty&view=40,40,1");
+  const card = page.locator(".blc-card");
+  await card.getByRole("button", { name: "詳細" }).click();
+
+  await card.getByLabel("所要時間", { exact: true }).click();
+  await page.keyboard.type("1.5");
+  await card.getByLabel("所要時間の単位").selectOption("hour");
+  await card.getByLabel("費用").click();
+  await page.keyboard.type("3000");
+  await card.getByPlaceholder("課題").click();
+  await page.keyboard.type("差し戻しが多い");
+  await card.getByRole("button", { name: "道具・資料を追加" }).click();
+  await card.getByPlaceholder("名前", { exact: true }).fill("請求書の雛形");
+  await expect(page).toHaveScreenshot("details-open.png");
+
+  await card.getByRole("button", { name: "詳細" }).click();
+  await expect(card.getByRole("button", { name: "詳細" })).toContainText("詳細: 所要 1.5時間 / 3,000円 / 課題あり / 資料 1");
+});
+
+test("ブロックを選んで「まとめる」と、新しい親の枠で包まれる", async ({ page }) => {
+  await open(page, "fixture=chain16");
+  const card = (name: string) => page.locator(`.blc-card:has(input.blc-name[value="${name}"])`);
+  await card("手順 2").getByRole("button", { name: "まとめる対象に選ぶ" }).click();
+  await card("手順 3").getByRole("button", { name: "まとめる対象に選ぶ" }).click();
+  await expect(page.getByRole("toolbar")).toContainText("2 個を選択中");
+  await page.getByRole("button", { name: "まとめる", exact: true }).click();
+  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  await expect(page.locator(".blc-card")).toHaveCount(16);
+});
+
+test("成果に紐づく「いつ」を 2 つ選んで束ね、解ける", async ({ page }) => {
+  await open(page, "fixture=join&view=40,40,1");
+  const card = page.locator('.blc-card:has(input.blc-name[value="契約する"])');
+  await expect(card.locator("[data-trigger-id]")).toHaveCount(2);
+  for (const box of await card.getByRole("checkbox", { name: "束ねる対象に選ぶ" }).all()) await box.check();
+  await card.getByRole("button", { name: /束ねる/ }).click();
+  await expect(card.locator("[data-trigger-id]")).toHaveCount(1);
+  await expect(card).toContainText("「見積書」 と 「与信の結果」 がすべてそろったあと");
+  await expect(page).toHaveScreenshot("bundled.png");
+  await card.getByRole("button", { name: "束ねを解く" }).click();
+  await expect(card.locator("[data-trigger-id]")).toHaveCount(2);
+});
+
+test("成果の渡し先を、登場人物から選べる", async ({ page }) => {
+  await open(page, "fixture=empty&view=40,40,1");
+  const card = page.locator(".blc-card");
+  await card.getByPlaceholder("誰が").click();
+  await page.keyboard.type("取引先");
+  await page.keyboard.press("Enter");
+  await card.getByRole("button", { name: "成果を追加" }).click();
+  await card.getByRole("button", { name: "渡し先を決める" }).click();
+  await card.getByLabel("渡し先", { exact: true }).selectOption({ label: "取引先" });
+  await expect(card.getByLabel("渡し先", { exact: true })).toHaveValue(/.+/);
+  await expect(card.getByRole("button", { name: "渡し先を決める" })).toHaveCount(0);
+});
+
+test("縦の scroll で拡大縮小し、何もない場所を引きずると移動する", async ({ page }) => {
+  await open(page, "fixture=invoice&expanded=all&view=40,40,1");
+  const canvas = page.locator("canvas.blc-canvas");
+  const scale = async () => Number(await canvas.getAttribute("data-scale"));
+  const card = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
+  const before = (await card.boundingBox()) as { x: number; y: number; width: number };
+
+  // pointer の位置を中心に拡大する: pointer の下にある点は動かない
+  await page.mouse.move(before.x, before.y);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(scale).toBeGreaterThan(1.2);
+  const zoomed = (await card.boundingBox()) as { x: number; y: number; width: number };
+  expect(Math.abs(zoomed.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(zoomed.y - before.y)).toBeLessThan(1);
+  expect(zoomed.width).toBeGreaterThan(before.width * 1.2);
+
+  // 小さくすると簡略表示になる
+  await page.mouse.wheel(0, 900);
+  await expect.poll(scale).toBeLessThan(0.45);
+  await expect(page.locator(".blc-root")).toHaveClass(/is-compact/);
+
+  // 何もない場所 (右下) を引きずると、その分だけ動く
+  const from = (await card.boundingBox()) as { x: number; y: number };
+  await page.mouse.move(1200, 760);
+  await page.mouse.down();
+  await page.mouse.move(1100, 700, { steps: 4 });
+  await page.mouse.up();
+  const moved = (await card.boundingBox()) as { x: number; y: number };
+  expect(Math.round(moved.x - from.x)).toBe(-100);
+  expect(Math.round(moved.y - from.y)).toBe(-60);
+});

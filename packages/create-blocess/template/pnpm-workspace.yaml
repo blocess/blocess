@@ -1,0 +1,4 @@
+# install のときに build script を動かしてよい package
+allowBuilds:
+  esbuild: true
+  workerd: true

@@ -1,0 +1,19 @@
+{
+  "name": "create-blocess",
+  "version": "0.1.0",
+  "description": "blocess (業務フロー可視化ツール) を deploy するための project を作る",
+  "type": "module",
+  "bin": {
+    "create-blocess": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "template"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
