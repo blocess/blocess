@@ -71,7 +71,13 @@ deploy 先につなぐときは、Cloudflare Access の service token を使い�
 ## blocess を新しくする
 
 ```sh
-pnpm update @blocess/app
+pnpm update @blocess/app --latest
 pnpm migrate
 pnpm run deploy
 ```
+
+`--latest` を付けないと、`package.json` に書かれた範囲の中でしか新しくなりません
+(version が 0.x のあいだ、`^0.1.0` は 0.1.x だけを指します)。
+
+新しくなるのは `@blocess/app` とその依存だけです。この project を作ったときに複製された file
+(`wrangler.jsonc`、`vite.config.ts` など) は変わりません。
