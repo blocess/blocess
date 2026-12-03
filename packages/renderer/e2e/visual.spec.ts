@@ -128,8 +128,23 @@ test("詳細を開いて所要時間・費用・課題を入れると、閉じ�
 test("ブロックを選んで「まとめる」と、新しい親の枠で包まれる", async ({ page }) => {
   await open(page, "fixture=chain16");
   const card = (name: string) => page.locator(`.blc-card:has(input.blc-name[value="${name}"])`);
-  await card("手順 2").getByRole("button", { name: "まとめる対象に選ぶ" }).click();
-  await card("手順 3").getByRole("button", { name: "まとめる対象に選ぶ" }).click();
+  const mark = (name: string) => card(name).getByRole("button", { name: "選択をやめる" });
+  // 選ぶ前は印 (checkbox) が無く、入力欄を押しても選ばれない
+  await expect(mark("手順 2")).toHaveCount(0);
+  await card("手順 2").locator("input.blc-name").click();
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  // 何もない場所 (「誰が」の見出し) を押すと選ばれ、印が出る。印を押すと外れる
+  await card("手順 2").getByText("誰が", { exact: true }).click();
+  await expect(mark("手順 2")).toHaveCount(1);
+  await expect(card("手順 2")).toHaveClass(/is-selected/);
+  await mark("手順 2").click();
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  // もう一度何もない場所を押しても外れる
+  await card("手順 2").getByText("誰が", { exact: true }).click();
+  await card("手順 2").getByText("誰が", { exact: true }).click();
+  await expect(page.getByRole("toolbar")).toHaveCount(0);
+  await card("手順 2").getByText("誰が", { exact: true }).click();
+  await card("手順 3").getByText("誰が", { exact: true }).click();
   await expect(page.getByRole("toolbar")).toContainText("2 個を選択中");
   await page.getByRole("button", { name: "まとめる", exact: true }).click();
   await expect(page.locator(".blc-frame-head")).toHaveCount(1);
