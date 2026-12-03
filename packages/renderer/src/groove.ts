@@ -4,7 +4,8 @@
  * 線は描かない。溝の深さの地図を作り、その傾きに左上からの光を当てて、影と光だけを出す。
  *
  * 1. 深さ: 線分ごとに、線分からの距離で決まる深さ (中心で 1、縁で 0) を texture に描く。
- *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、溝がなめらかにつながる。
+ *    矢印の先の三角は、縁から内側へ深くなるくぼみとして描く。
+ *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、溝がなめらかにつながる。
  * 2. 光: 深さの傾きから面の向き (法線) を出し、左上の光に向いた壁を明るく、背いた壁を暗くする。
  *    平らな場所 (溝の外と、溝の底の中心) は透明のままなので、地がそのまま見える。
  *
@@ -13,16 +14,22 @@
 
 const DEPTH_VERTEX = `#version 300 es
 in vec2 aPosition;
-in vec2 aFrom;
-in vec2 aTo;
+in vec2 aFirst;
+in vec2 aSecond;
+in vec2 aThird;
+in float aKind;
 uniform vec2 uSize;
 out vec2 vPosition;
-flat out vec2 vFrom;
-flat out vec2 vTo;
+flat out vec2 vFirst;
+flat out vec2 vSecond;
+flat out vec2 vThird;
+flat out float vKind;
 void main() {
   vPosition = aPosition;
-  vFrom = aFrom;
-  vTo = aTo;
+  vFirst = aFirst;
+  vSecond = aSecond;
+  vThird = aThird;
+  vKind = aKind;
   // 画面の pixel (左上が原点、y は下向き) を clip 空間に直す
   gl_Position = vec4(aPosition.x / uSize.x * 2.0 - 1.0, 1.0 - aPosition.y / uSize.y * 2.0, 0.0, 1.0);
 }`;
@@ -30,17 +37,48 @@ void main() {
 const DEPTH_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vPosition;
-flat in vec2 vFrom;
-flat in vec2 vTo;
+flat in vec2 vFirst;
+flat in vec2 vSecond;
+flat in vec2 vThird;
+flat in float vKind;
 uniform float uHalfWidth;
 out vec4 outColor;
+
+/** 線分までの距離 */
+float toSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 along = b - a;
+  float t = clamp(dot(p - a, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+  return length(p - (a + along * t));
+}
+
+/** 三角形の縁までの、符号付きの距離 (内側が負) */
+float toTriangle(vec2 p, vec2 a, vec2 b, vec2 c) {
+  vec2 e0 = b - a;
+  vec2 e1 = c - b;
+  vec2 e2 = a - c;
+  vec2 v0 = p - a;
+  vec2 v1 = p - b;
+  vec2 v2 = p - c;
+  vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+  vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+  vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+  float winding = sign(e0.x * e2.y - e0.y * e2.x);
+  vec2 d = min(
+    min(vec2(dot(q0, q0), winding * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), winding * (v1.x * e1.y - v1.y * e1.x))),
+    vec2(dot(q2, q2), winding * (v2.x * e2.y - v2.y * e2.x))
+  );
+  return -sqrt(d.x) * sign(d.y);
+}
+
 void main() {
-  // 線分までの距離
-  vec2 along = vTo - vFrom;
-  float t = clamp(dot(vPosition - vFrom, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
-  float distance = length(vPosition - (vFrom + along * t));
-  // 溝の断面。縁と底でなだらかになる U 字
-  float depth = 1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth);
+  float depth;
+  if (vKind < 0.5) {
+    // 線: 溝の断面は、縁と底でなだらかになる U 字
+    depth = 1.0 - smoothstep(0.0, 1.0, toSegment(vPosition, vFirst, vSecond) / uHalfWidth);
+  } else {
+    // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
+    depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
+  }
   outColor = vec4(depth);
 }`;
 
@@ -139,16 +177,17 @@ function setUp(): Programs | null {
     const depth = link(gl, DEPTH_VERTEX, DEPTH_FRAGMENT);
     const light = link(gl, LIGHT_VERTEX, LIGHT_FRAGMENT);
 
-    // 線分 1 本につき、線分を囲む四角形 (三角形 2 枚、6 頂点)。頂点ごとに「位置、線分の始点、終点」を持つ
+    // 線分 1 本、三角 1 つにつき、それを囲む四角形 (三角形 2 枚、6 頂点)。
+    // 頂点ごとに「位置、1 点目、2 点目、3 点目 (三角だけ)、種類 (0: 線分、1: 三角)」を持つ
     const depthArray = gl.createVertexArray() as WebGLVertexArrayObject;
     const depthBuffer = gl.createBuffer() as WebGLBuffer;
     gl.bindVertexArray(depthArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, depthBuffer);
-    const stride = 6 * 4;
-    for (const [name, offset] of [["aPosition", 0], ["aFrom", 8], ["aTo", 16]] as const) {
+    const stride = FLOATS_PER_VERTEX * 4;
+    for (const [name, size, offset] of [["aPosition", 2, 0], ["aFirst", 2, 8], ["aSecond", 2, 16], ["aThird", 2, 24], ["aKind", 1, 32]] as const) {
       const location = gl.getAttribLocation(depth, name);
       gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, 2, gl.FLOAT, false, stride, offset);
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset);
     }
 
     const lightArray = gl.createVertexArray() as WebGLVertexArrayObject;
@@ -181,34 +220,72 @@ function setUp(): Programs | null {
 
 let programs: Programs | null | undefined;
 
-/** 線分 1 本を囲む四角形の頂点を書き込む。四角形は、溝の幅の分だけ線分より大きい。 */
-function writeQuad(out: Float32Array, at: number, x1: number, y1: number, x2: number, y2: number, margin: number): void {
+const FLOATS_PER_VERTEX = 9;
+const FLOATS_PER_QUAD = FLOATS_PER_VERTEX * 6;
+
+/** 四角形 (4 隅) を、三角形 2 枚の頂点として書き込む。どの頂点にも、同じ図形の情報を持たせる。 */
+function writeQuad(out: Float32Array, at: number, corners: readonly (readonly [number, number])[], shape: readonly number[]): void {
+  let index = at;
+  for (const corner of [0, 1, 2, 2, 1, 3] as const) {
+    const [x, y] = corners[corner] as readonly [number, number];
+    out[index++] = x;
+    out[index++] = y;
+    for (const value of shape) out[index++] = value;
+  }
+}
+
+/** 線分を囲む四角形。溝の幅の分だけ、線分より大きい。 */
+function writeSegment(out: Float32Array, at: number, x1: number, y1: number, x2: number, y2: number, margin: number): void {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1;
   const ux = ((x2 - x1) / length) * margin;
   const uy = ((y2 - y1) / length) * margin;
   // 線分の向き (u) と、その直角の向き (-uy, ux) に margin ずつ広げた 4 隅
-  const corners = [
-    [x1 - ux + uy, y1 - uy - ux],
-    [x2 + ux + uy, y2 + uy - ux],
-    [x1 - ux - uy, y1 - uy + ux],
-    [x2 + ux - uy, y2 + uy + ux],
-  ] as const;
-  let index = at;
-  for (const corner of [0, 1, 2, 2, 1, 3] as const) {
-    out[index++] = corners[corner][0];
-    out[index++] = corners[corner][1];
-    out[index++] = x1;
-    out[index++] = y1;
-    out[index++] = x2;
-    out[index++] = y2;
-  }
+  writeQuad(
+    out,
+    at,
+    [
+      [x1 - ux + uy, y1 - uy - ux],
+      [x2 + ux + uy, y2 + uy - ux],
+      [x1 - ux - uy, y1 - uy + ux],
+      [x2 + ux - uy, y2 + uy + ux],
+    ],
+    [x1, y1, x2, y2, 0, 0, 0],
+  );
+}
+
+/** 三角を囲む四角形。 */
+function writeTriangle(out: Float32Array, at: number, points: ArrayLike<number>, from: number): void {
+  const xs = [points[from] as number, points[from + 2] as number, points[from + 4] as number];
+  const ys = [points[from + 1] as number, points[from + 3] as number, points[from + 5] as number];
+  const left = Math.min(...xs) - 1;
+  const right = Math.max(...xs) + 1;
+  const top = Math.min(...ys) - 1;
+  const bottom = Math.max(...ys) + 1;
+  writeQuad(
+    out,
+    at,
+    [
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom],
+    ],
+    [xs[0] as number, ys[0] as number, xs[1] as number, ys[1] as number, xs[2] as number, ys[2] as number, 1],
+  );
 }
 
 /**
  * 溝を描いた画像を返す。使えない環境 (WebGL2 が無い、context を失った) では null。
  * @param segments 線分の並び (x1, y1, x2, y2 を画面の pixel で、線分の数だけ)
+ * @param triangles 矢印の先の三角の並び (3 点の x, y を画面の pixel で、三角の数だけ)
  */
-export function renderGrooves(width: number, height: number, segments: Float32Array, style: GrooveStyle): OffscreenCanvas | null {
+export function renderGrooves(
+  width: number,
+  height: number,
+  segments: Float32Array,
+  triangles: Float32Array,
+  style: GrooveStyle,
+): OffscreenCanvas | null {
   if (programs === undefined) programs = setUp();
   if (programs?.gl.isContextLost()) programs = setUp();
   if (!programs || width <= 0 || height <= 0) return null;
@@ -234,11 +311,22 @@ export function renderGrooves(width: number, height: number, segments: Float32Ar
   gl.viewport(0, 0, width, height);
 
   // 1. 深さの地図
-  const count = segments.length / 4;
-  const vertices = new Float32Array(count * 6 * 6);
-  for (let i = 0; i < count; i++) {
-    writeQuad(vertices, i * 36, segments[i * 4] as number, segments[i * 4 + 1] as number, segments[i * 4 + 2] as number, segments[i * 4 + 3] as number, style.halfWidth + 1);
+  const segmentCount = segments.length / 4;
+  const triangleCount = triangles.length / 6;
+  const count = segmentCount + triangleCount;
+  const vertices = new Float32Array(count * FLOATS_PER_QUAD);
+  for (let i = 0; i < segmentCount; i++) {
+    writeSegment(
+      vertices,
+      i * FLOATS_PER_QUAD,
+      segments[i * 4] as number,
+      segments[i * 4 + 1] as number,
+      segments[i * 4 + 2] as number,
+      segments[i * 4 + 3] as number,
+      style.halfWidth + 1,
+    );
   }
+  for (let i = 0; i < triangleCount; i++) writeTriangle(vertices, (segmentCount + i) * FLOATS_PER_QUAD, triangles, i * 6);
   gl.bindFramebuffer(gl.FRAMEBUFFER, p.target);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);

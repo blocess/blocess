@@ -26,7 +26,7 @@ const THEME = {
   shade: "rgba(163, 177, 198, 0.65)",
   /** 枠のくぼみの内側。地よりわずかに暗くして、入れ子の深さが分かるようにする */
   well: "rgba(163, 177, 198, 0.12)",
-  /** 矢印の先と、引きずっている間の点線。行き先を追えるよう、濃い色にする */
+  /** 引きずっている間の点線と、shader が使えないときのパス */
   edge: "rgba(0, 0, 0, 0.75)",
   accent: "#2f5fd0",
   accentGlow: "rgba(47, 95, 208, 0.45)",
@@ -91,7 +91,9 @@ function paintSunken(ctx: CanvasRenderingContext2D, pixelScale: number, box: Box
   ctx.restore();
 }
 /** 矢印の三角の長さ */
-const ARROW_LENGTH = 8;
+const ARROW_LENGTH = 12;
+/** 矢印の三角の、底辺の半分 */
+const ARROW_HALF_HEIGHT = 7;
 
 /** レーン (登場人物ごとの行) の地。1 行おきに浅くくぼませる。見出しは HTML で作り、ブロックと同じように描く。 */
 function paintLanes(ctx: CanvasRenderingContext2D, pixelScale: number, layout: LayoutResult, elements: Map<string, HTMLElement>): void {
@@ -186,17 +188,12 @@ const GROOVE_STYLE: Omit<GrooveStyle, "halfWidth"> = {
   shadeGain: 1.25,
 };
 
-/** 矢印の三角 (到着側は必ず左から右へ入る)。 */
-function fillArrowHead(ctx: CanvasRenderingContext2D, points: Point[]): void {
+/** 矢印の先の三角の 3 点 (到着側は必ず左から右へ入る)。 */
+function arrowHead(points: Point[]): [Point, Point, Point] | null {
   const last = points.at(-1);
-  if (!last) return;
+  if (!last) return null;
   const baseX = last.x - ARROW_LENGTH;
-  ctx.beginPath();
-  ctx.moveTo(last.x, last.y);
-  ctx.lineTo(baseX, last.y - 4.5);
-  ctx.lineTo(baseX, last.y + 4.5);
-  ctx.closePath();
-  ctx.fill();
+  return [last, { x: baseX, y: last.y - ARROW_HALF_HEIGHT }, { x: baseX, y: last.y + ARROW_HALF_HEIGHT }];
 }
 
 export interface Box extends Point {
@@ -325,26 +322,41 @@ export function paintDiagram(
       segments[cursor++] = to.y * pixelScale + dpr * view.y;
     }
   }
+  // 矢印の先の三角も、同じ shader でくぼみとして描く
+  const heads = layout.edges.flatMap((edge) => arrowHead(edge.points) ?? []);
+  const triangles = new Float32Array(heads.length * 2);
+  heads.forEach((point, index) => {
+    triangles[index * 2] = point.x * pixelScale + dpr * view.x;
+    triangles[index * 2 + 1] = point.y * pixelScale + dpr * view.y;
+  });
   const grooves =
-    segmentCount > 0 ? renderGrooves(canvas.width, canvas.height, segments, { ...GROOVE_STYLE, halfWidth: GROOVE_HALF_WIDTH * pixelScale }) : null;
+    segmentCount > 0
+      ? renderGrooves(canvas.width, canvas.height, segments, triangles, { ...GROOVE_STYLE, halfWidth: GROOVE_HALF_WIDTH * pixelScale })
+      : null;
   if (grooves) {
     ctx.save();
     ctx.resetTransform();
     ctx.drawImage(grooves, 0, 0);
     ctx.restore();
   } else if (segmentCount > 0) {
-    // shader が使えない環境では、線で描く
+    // shader が使えない環境では、線と塗りで描く
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = THEME.edge;
+    ctx.fillStyle = THEME.edge;
     for (const path of paths) {
       ctx.beginPath();
       path.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
       ctx.stroke();
     }
+    for (let i = 0; i < heads.length; i += 3) {
+      ctx.beginPath();
+      ctx.moveTo((heads[i] as Point).x, (heads[i] as Point).y);
+      ctx.lineTo((heads[i + 1] as Point).x, (heads[i + 1] as Point).y);
+      ctx.lineTo((heads[i + 2] as Point).x, (heads[i + 2] as Point).y);
+      ctx.fill();
+    }
   }
   ctx.setLineDash([]);
-  ctx.fillStyle = THEME.edge;
-  for (const edge of layout.edges) fillArrowHead(ctx, edge.points);
   ctx.strokeStyle = THEME.edge;
   ctx.lineWidth = 1.5;
   ctx.globalAlpha = 1;
