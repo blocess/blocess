@@ -2,6 +2,7 @@
 import type { Diagram } from "@blocess/core";
 import type { LayoutResult, Point } from "@blocess/layout";
 import { laneNodeId } from "./actor.tsx";
+import { renderGrooves, type GrooveStyle } from "./groove.ts";
 
 export interface View {
   x: number;
@@ -17,6 +18,7 @@ export interface DragLine {
 /**
  * Neumorphism の色。styles.module.css の --blc-* と合わせる。
  * 光は左上から当たる: 浮き出るもの (ブロック) は左上に明るい影・右下に暗い影、くぼむもの (枠、レーン) はその逆を内側に置く。
+ * パスの溝は、shader (groove.ts) が描く。
  */
 const THEME = {
   base: "#e0e5ec",
@@ -24,7 +26,7 @@ const THEME = {
   shade: "rgba(163, 177, 198, 0.65)",
   /** 枠のくぼみの内側。地よりわずかに暗くして、入れ子の深さが分かるようにする */
   well: "rgba(163, 177, 198, 0.12)",
-  /** パスと矢印。影でぼやけた枠の中でも行き先を追えるよう、影も光も付けない濃い色にする */
+  /** 矢印の先と、引きずっている間の点線。行き先を追えるよう、濃い色にする */
   edge: "rgba(0, 0, 0, 0.75)",
   accent: "#2f5fd0",
   accentGlow: "rgba(47, 95, 208, 0.45)",
@@ -100,22 +102,89 @@ function paintLanes(ctx: CanvasRenderingContext2D, pixelScale: number, layout: L
   });
 }
 
-/** パスの線の道筋。線は三角の底辺で止める (三角と重ねない)。 */
-function tracePolyline(ctx: CanvasRenderingContext2D, points: Point[]): void {
+/**
+ * パスの道筋を、短い線分の並びに直す。曲がり角は半径 CORNER の円弧で丸める。
+ * 線は三角の底辺で止める (三角と重ねない)。
+ */
+function flattenPolyline(points: Point[]): Point[] {
   const first = points[0];
   const last = points.at(-1);
-  if (!first || !last) return;
-  ctx.beginPath();
-  ctx.moveTo(first.x, first.y);
+  if (!first || !last) return [];
+  const out: Point[] = [first];
   for (let i = 1; i < points.length - 1; i++) {
+    const previous = out.at(-1) as Point;
     const corner = points[i] as Point;
     const next = points[i + 1] as Point;
-    ctx.arcTo(corner.x, corner.y, next.x, next.y, CORNER);
+    const inLength = Math.hypot(corner.x - previous.x, corner.y - previous.y);
+    const outLength = Math.hypot(next.x - corner.x, next.y - corner.y);
+    if (inLength === 0 || outLength === 0) continue;
+    const inX = (corner.x - previous.x) / inLength;
+    const inY = (corner.y - previous.y) / inLength;
+    const outX = (next.x - corner.x) / outLength;
+    const outY = (next.y - corner.y) / outLength;
+    // 曲がる角度。まっすぐなら丸めない
+    const turn = Math.acos(Math.max(-1, Math.min(1, inX * outX + inY * outY)));
+    if (turn < 0.01) continue;
+    // 角から円弧の端までの距離。短い辺では、辺の半分までに収める
+    const reach = Math.min(CORNER * Math.tan(turn / 2), inLength / 2, outLength / 2);
+    const radius = reach / Math.tan(turn / 2);
+    const start = { x: corner.x - inX * reach, y: corner.y - inY * reach };
+    const side = Math.sign(inX * outY - inY * outX);
+    // 円弧の中心は、始点から、進む向きの直角 (曲がる側) に半径だけ離れた場所
+    const center = { x: start.x - inY * side * radius, y: start.y + inX * side * radius };
+    const from = Math.atan2(start.y - center.y, start.x - center.x);
+    const steps = Math.max(2, Math.ceil(turn / 0.2));
+    for (let step = 0; step <= steps; step++) {
+      const angle = from + (side * turn * step) / steps;
+      out.push({ x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius });
+    }
   }
-  const before = points.at(-2) ?? first;
+  const before = out.at(-1) as Point;
   const baseX = last.x - ARROW_LENGTH;
-  if (before.x <= baseX) ctx.lineTo(baseX, last.y);
+  if (before.x <= baseX) out.push({ x: baseX, y: last.y });
+  return out;
 }
+
+/** 束ねた「いつ」へのパスは破線にする: 道筋を、線 (on) とすき間 (off) に切り分ける。 */
+function dashed(path: Point[], on: number, off: number): Point[][] {
+  const pieces: Point[][] = [];
+  let current: Point[] = [path[0] as Point];
+  let drawing = true;
+  let remaining = on;
+  for (let i = 1; i < path.length; i++) {
+    let from = path[i - 1] as Point;
+    const to = path[i] as Point;
+    let length = Math.hypot(to.x - from.x, to.y - from.y);
+    while (length > remaining) {
+      const t = remaining / length;
+      const cut = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      if (drawing) {
+        current.push(cut);
+        pieces.push(current);
+      }
+      current = [cut];
+      drawing = !drawing;
+      length -= remaining;
+      remaining = drawing ? on : off;
+      from = cut;
+    }
+    remaining -= length;
+    if (drawing) current.push(to);
+  }
+  if (drawing && current.length > 1) pieces.push(current);
+  return pieces;
+}
+
+/** 溝の見た目。幅は図の座標での値で、拡大率に合わせて画面の pixel に直して渡す。 */
+const GROOVE_HALF_WIDTH = 3;
+const GROOVE_STYLE: Omit<GrooveStyle, "halfWidth"> = {
+  steepness: 1.3,
+  lightColor: [1, 1, 1],
+  // ブロックの暗い影 (THEME.shade) より少し濃い色。細い溝でも見分けられるようにする
+  shadeColor: [0.5, 0.56, 0.66],
+  lightGain: 2.2,
+  shadeGain: 1.25,
+};
 
 /** 矢印の三角 (到着側は必ず左から右へ入る)。 */
 function fillArrowHead(ctx: CanvasRenderingContext2D, points: Point[]): void {
@@ -234,15 +303,44 @@ export function paintDiagram(
   }
   ctx.globalAlpha = 1;
 
-  // パス。影も光も付けず、1 本の線で描く (溝にすると行き先が追いにくかった)。
+  // パス。線は描かず、shader (groove.ts) が、地に刻んだ溝の影と光を描く。
   // 動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
   ctx.globalAlpha = eased ** 3;
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = THEME.edge;
-  for (const edge of layout.edges) {
-    ctx.setLineDash(edge.bundled ? [6, 3] : []);
-    tracePolyline(ctx, edge.points);
-    ctx.stroke();
+  const paths = layout.edges.flatMap((edge) => {
+    const path = flattenPolyline(edge.points);
+    if (path.length < 2) return [];
+    return edge.bundled ? dashed(path, 8, 6) : [path];
+  });
+  // 図の座標を、画面の pixel に直して shader に渡す
+  const segmentCount = paths.reduce((sum, path) => sum + path.length - 1, 0);
+  const segments = new Float32Array(segmentCount * 4);
+  let cursor = 0;
+  for (const path of paths) {
+    for (let i = 1; i < path.length; i++) {
+      const from = path[i - 1] as Point;
+      const to = path[i] as Point;
+      segments[cursor++] = from.x * pixelScale + dpr * view.x;
+      segments[cursor++] = from.y * pixelScale + dpr * view.y;
+      segments[cursor++] = to.x * pixelScale + dpr * view.x;
+      segments[cursor++] = to.y * pixelScale + dpr * view.y;
+    }
+  }
+  const grooves =
+    segmentCount > 0 ? renderGrooves(canvas.width, canvas.height, segments, { ...GROOVE_STYLE, halfWidth: GROOVE_HALF_WIDTH * pixelScale }) : null;
+  if (grooves) {
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(grooves, 0, 0);
+    ctx.restore();
+  } else if (segmentCount > 0) {
+    // shader が使えない環境では、線で描く
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = THEME.edge;
+    for (const path of paths) {
+      ctx.beginPath();
+      path.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
+      ctx.stroke();
+    }
   }
   ctx.setLineDash([]);
   ctx.fillStyle = THEME.edge;
