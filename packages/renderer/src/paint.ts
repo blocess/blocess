@@ -19,7 +19,7 @@ const COLORS = {
   frameStroke: "#9aa5b8",
   edge: "#4a6fa5",
   label: "#33415c",
-  labelBackground: "#f4f4f1",
+  labelBackground: "#d9d9d9",
 };
 const CORNER = 8;
 
