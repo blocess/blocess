@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
@@ -21,7 +22,8 @@ import { FrameHead, LeafCard, ParentCard, type CardContext } from "./Card.tsx";
 import { findingsByBlock } from "./findings.ts";
 import type { Intent } from "./intent.ts";
 import { paintDiagram, type Box, type DragLine, type View } from "./paint.ts";
-import { CARD_WIDTH, FRAME_HEADER_HEIGHT, rendererCss } from "./styles.ts";
+import { CARD_WIDTH, FRAME_HEADER_HEIGHT } from "./sizes.ts";
+import styles from "./styles.module.css";
 
 export interface DiagramCanvasProps {
   diagram: Diagram;
@@ -96,6 +98,9 @@ const MAX_SCALE = 4;
 /** button 1 回分の拡大率 */
 const ZOOM_STEP = 1.25;
 
+/** CSS に渡す大きさ */
+const ROOT_STYLE = { "--blc-card-width": `${CARD_WIDTH}px`, "--blc-frame-header-height": `${FRAME_HEADER_HEIGHT}px` } as CSSProperties;
+
 export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
   const { diagram, expanded, readOnly = false } = props;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -111,7 +116,7 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
   /** 拡大率に合わせて、簡略表示に切り替える (React を通さず class だけを変える)。拡大率が変わっていれば外に知らせる。 */
   const syncCompact = useCallback(() => {
     const scale = viewRef.current.scale;
-    rootRef.current?.classList.toggle("is-compact", scale < COMPACT_SCALE);
+    rootRef.current?.toggleAttribute("data-compact", scale < COMPACT_SCALE);
     if (canvasRef.current) canvasRef.current.dataset.scale = String(scale);
     if (reportedScale.current !== scale) {
       reportedScale.current = scale;
@@ -478,40 +483,40 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
     const canvas = event.currentTarget;
     const start = { x: event.clientX, y: event.clientY };
     const origin = viewRef.current;
-    canvas.classList.add("is-panning");
+    canvas.toggleAttribute("data-panning", true);
     track(
       (move) => {
         viewRef.current = { ...origin, x: origin.x + move.clientX - start.x, y: origin.y + move.clientY - start.y };
         requestPaint();
       },
-      () => canvas.classList.remove("is-panning"),
+      () => canvas.toggleAttribute("data-panning", false),
       start,
     );
   };
 
   if (!supported) {
     return (
-      <div className="blc-root">
-        <style>{rendererCss}</style>
-        <p className="blc-unsupported">この画面は Chrome 157 以降で開いてください。</p>
+      <div className={styles.root} data-part="root">
+        <p className={styles.unsupported}>この画面は Chrome 157 以降で開いてください。</p>
       </div>
     );
   }
   return (
     <div
-      className="blc-root"
+      className={styles.root}
+      data-part="root"
+      style={ROOT_STYLE}
       ref={rootRef}
       onPointerDownCapture={stopAutoFit}
       onKeyDownCapture={stopAutoFit}
       onWheelCapture={stopAutoFit}
     >
-      <style>{rendererCss}</style>
       <datalist id="blc-actors">
         {diagram.actorOrder.map((id) => (
           <option key={id} value={diagram.actors[id]?.name} />
         ))}
       </datalist>
-      <canvas ref={canvasRef} className="blc-canvas" content="drawable" onPointerDown={onPanPointerDown}>
+      <canvas ref={canvasRef} className={styles.canvas} data-part="canvas" content="drawable" onPointerDown={onPanPointerDown}>
         {(layout.lanes ?? []).map((lane) => (
           <LaneLabel key={`lane-${lane.actorId ?? ""}`} diagram={diagram} actorId={lane.actorId} width={(layout.laneLabelWidth ?? 0) - 16} />
         ))}
@@ -528,11 +533,11 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
         })}
       </canvas>
       {!readOnly && selected.size > 0 && (
-        <div className="blc-toolbar" role="toolbar" aria-label="選んだブロックの操作">
+        <div className={styles.toolbar} role="toolbar" aria-label="選んだブロックの操作">
           <span>{selected.size} 個を選択中</span>
           <button
             type="button"
-            className="is-primary"
+            className={styles.primary}
             onClick={() => {
               // 図の中での並び順でまとめる
               const order = new Map(layout.nodes.map((node, index) => [node.id, index]));

@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`/?${query}`);
   await page.waitForFunction(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>("canvas.blc-canvas");
+    const canvas = document.querySelector<HTMLCanvasElement>("canvas[data-part=canvas]");
     return canvas?.dataset.measured === "true" && Number(canvas.dataset.paints ?? 0) > 0 && document.fonts.status === "loaded";
   });
 }
@@ -35,11 +35,11 @@ for (const [name, query] of cases) {
 
 test("空のブロックから、+ で次のブロックを作り、その場で入力できる", async ({ page }) => {
   await open(page, "fixture=empty&view=40,40,1");
-  await expect(page.locator(".blc-card")).toHaveCount(1);
+  await expect(page.locator("[data-part=card]")).toHaveCount(1);
 
   // canvas に描かれた + を、実際の mouse 操作で押す
   await page.getByRole("button", { name: "次のブロックを追加" }).click();
-  await expect(page.locator(".blc-card")).toHaveCount(2);
+  await expect(page.locator("[data-part=card]")).toHaveCount(2);
 
   const what = page.getByPlaceholder("何を").first();
   await what.click();
@@ -54,16 +54,16 @@ test("空のブロックから、+ で次のブロックを作り、その場で
 
   // 新しいブロックの「いつ」は、元のブロックの成果につながっている
   await page.getByPlaceholder("成果").first().fill("雛形を共有する");
-  await expect(page.locator(".blc-card").nth(1)).toContainText("「雛形を共有する」 のあと");
+  await expect(page.locator("[data-part=card]").nth(1)).toContainText("「雛形を共有する」 のあと");
   await expect(page).toHaveScreenshot("edited.png");
 });
 
 test("成果の + を引きずると、既存のブロックにつながる", async ({ page }) => {
   await open(page, "fixture=invoice&expanded=all&view=40,40,1");
-  const target = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
+  const target = page.locator('[data-part=card]:has(input[data-part=name][value="雛形の準備"])');
   await expect(target.locator("[data-trigger-id]")).toHaveCount(2);
   const handle = page
-    .locator('.blc-card:has(input.blc-name[value="顧客アカウントを発行する"])')
+    .locator('[data-part=card]:has(input[data-part=name][value="顧客アカウントを発行する"])')
     .getByRole("button", { name: "次のブロックを追加" });
   const from = (await handle.boundingBox())!;
   const to = (await target.boundingBox())!;
@@ -77,14 +77,14 @@ test("成果の + を引きずると、既存のブロックにつながる", as
 
 test("親を閉じると 1 枚のブロックになり、開くと枠になる", async ({ page }) => {
   await open(page, "fixture=invoice&view=40,40,1");
-  await expect(page.locator(".blc-card")).toHaveCount(3);
+  await expect(page.locator("[data-part=card]")).toHaveCount(3);
   const openButton = page.getByRole("button", { name: "開く", exact: true });
   const name = page.getByPlaceholder("業務の名前");
   const fontSize = (): Promise<string> => name.evaluate((element) => getComputedStyle(element).fontSize);
   const closed = { button: await openButton.boundingBox(), name: await name.boundingBox(), fontSize: await fontSize() };
   await openButton.click();
-  await expect(page.locator(".blc-card")).toHaveCount(4);
-  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await expect(page.locator("[data-part=card]")).toHaveCount(4);
+  await expect(page.locator("[data-part=frame-head]")).toHaveCount(1);
   // 開閉しても、見出しの名前の位置は動かない
   const closeButton = page.getByRole("button", { name: "閉じる", exact: true });
   const opened = { button: await closeButton.boundingBox(), name: await name.boundingBox() };
@@ -97,7 +97,7 @@ test("親を閉じると 1 枚のブロックになり、開くと枠になる",
   });
   expect(await fontSize()).toBe(closed.fontSize);
   await closeButton.click();
-  await expect(page.locator(".blc-card")).toHaveCount(3);
+  await expect(page.locator("[data-part=card]")).toHaveCount(3);
 });
 
 test("閲覧者の画面では、追加や削除の操作が出ない", async ({ page }) => {
@@ -108,7 +108,7 @@ test("閲覧者の画面では、追加や削除の操作が出ない", async ({
 
 test("詳細を開いて所要時間・費用・課題を入れると、閉じた状態でも要約が見える", async ({ page }) => {
   await open(page, "fixture=empty&view=40,40,1");
-  const card = page.locator(".blc-card");
+  const card = page.locator("[data-part=card]");
   await card.getByRole("button", { name: "詳細" }).click();
 
   await card.getByLabel("所要時間", { exact: true }).click();
@@ -128,16 +128,16 @@ test("詳細を開いて所要時間・費用・課題を入れると、閉じ�
 
 test("ブロックを選んで「まとめる」と、新しい親の枠で包まれる", async ({ page }) => {
   await open(page, "fixture=chain16");
-  const card = (name: string) => page.locator(`.blc-card:has(input.blc-name[value="${name}"])`);
+  const card = (name: string) => page.locator(`[data-part=card]:has(input[data-part=name][value="${name}"])`);
   const mark = (name: string) => card(name).getByRole("button", { name: "選択をやめる" });
   // 選ぶ前は印 (checkbox) が無く、入力欄を押しても選ばれない
   await expect(mark("手順 2")).toHaveCount(0);
-  await card("手順 2").locator("input.blc-name").click();
+  await card("手順 2").locator("input[data-part=name]").click();
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   // 何もない場所 (「誰が」の見出し) を押すと選ばれ、印が出る。印を押すと外れる
   await card("手順 2").getByText("誰が", { exact: true }).click();
   await expect(mark("手順 2")).toHaveCount(1);
-  await expect(card("手順 2")).toHaveClass(/is-selected/);
+  await expect(card("手順 2")).toHaveAttribute("data-selected", "");
   await mark("手順 2").click();
   await expect(page.getByRole("toolbar")).toHaveCount(0);
   // もう一度何もない場所を押しても外れる
@@ -148,14 +148,14 @@ test("ブロックを選んで「まとめる」と、新しい親の枠で包�
   await card("手順 3").getByText("誰が", { exact: true }).click();
   await expect(page.getByRole("toolbar")).toContainText("2 個を選択中");
   await page.getByRole("button", { name: "まとめる", exact: true }).click();
-  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await expect(page.locator("[data-part=frame-head]")).toHaveCount(1);
   await expect(page.getByRole("toolbar")).toHaveCount(0);
-  await expect(page.locator(".blc-card")).toHaveCount(16);
+  await expect(page.locator("[data-part=card]")).toHaveCount(16);
 });
 
 test("成果に紐づく「いつ」を 2 つ選んで束ね、解ける", async ({ page }) => {
   await open(page, "fixture=join&view=40,40,1");
-  const card = page.locator('.blc-card:has(input.blc-name[value="契約する"])');
+  const card = page.locator('[data-part=card]:has(input[data-part=name][value="契約する"])');
   await expect(card.locator("[data-trigger-id]")).toHaveCount(2);
   for (const box of await card.getByRole("checkbox", { name: "束ねる対象に選ぶ" }).all()) await box.check();
   await card.getByRole("button", { name: /束ねる/ }).click();
@@ -168,7 +168,7 @@ test("成果に紐づく「いつ」を 2 つ選んで束ね、解ける", async
 
 test("成果の渡し先を、登場人物から選べる", async ({ page }) => {
   await open(page, "fixture=empty&view=40,40,1");
-  const card = page.locator(".blc-card");
+  const card = page.locator("[data-part=card]");
   await card.getByPlaceholder("誰が").click();
   await page.keyboard.type("取引先");
   await page.keyboard.press("Enter");
@@ -181,9 +181,9 @@ test("成果の渡し先を、登場人物から選べる", async ({ page }) => 
 
 test("scroll で移動し、Cmd を押しながらの scroll で拡大縮小し、何もない場所を引きずると移動する", async ({ page }) => {
   await open(page, "fixture=invoice&expanded=all&view=40,40,1");
-  const canvas = page.locator("canvas.blc-canvas");
+  const canvas = page.locator("canvas[data-part=canvas]");
   const scale = async () => Number(await canvas.getAttribute("data-scale"));
-  const card = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
+  const card = page.locator('[data-part=card]:has(input[data-part=name][value="雛形の準備"])');
   const before = (await card.boundingBox()) as { x: number; y: number; width: number };
 
   // scroll は、その分だけ図を動かす (拡大率は変わらない)
@@ -207,7 +207,7 @@ test("scroll で移動し、Cmd を押しながらの scroll で拡大縮小し�
   // 小さくすると簡略表示になる
   await page.mouse.wheel(0, 900);
   await expect.poll(scale).toBeLessThan(0.45);
-  await expect(page.locator(".blc-root")).toHaveClass(/is-compact/);
+  await expect(page.locator("[data-part=root]")).toHaveAttribute("data-compact", "");
   await page.keyboard.up("Meta");
 
   // 何もない場所 (右下) を引きずると、その分だけ動く
@@ -223,8 +223,8 @@ test("scroll で移動し、Cmd を押しながらの scroll で拡大縮小し�
 
 test("操作のアイコンは、カードに pointer を載せている間だけ見える", async ({ page }) => {
   await open(page, "fixture=invoice&expanded=all&view=40,40,1");
-  const card = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
-  const other = page.locator('.blc-card:has(input.blc-name[value="入力と提出"])');
+  const card = page.locator('[data-part=card]:has(input[data-part=name][value="雛形の準備"])');
+  const other = page.locator('[data-part=card]:has(input[data-part=name][value="入力と提出"])');
   const opacity = (target: typeof card) =>
     target.getByRole("button", { name: "次のブロックを追加" }).first().evaluate((element) => getComputedStyle(element).opacity);
   expect(await opacity(card)).toBe("0");
@@ -234,13 +234,13 @@ test("操作のアイコンは、カードに pointer を載せている間だ�
   await expect(page).toHaveScreenshot("hover-actions.png");
   // 確認したい点の印も同じ
   await open(page, "fixture=invoice&expanded=all&findings=1&view=40,40,1");
-  const badge = page.locator(".blc-card .blc-finding").first();
+  const badge = page.locator("[data-part=card] [data-part=finding]").first();
   expect(await badge.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
   await badge.hover();
   expect(await badge.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
   await page.mouse.move(1270, 790);
   // カードの中を入力している間は、pointer が離れても見える
-  await card.locator("input.blc-name").focus();
+  await card.locator("input[data-part=name]").focus();
   await page.mouse.move(1270, 790);
   expect(await opacity(card)).toBe("1");
 });

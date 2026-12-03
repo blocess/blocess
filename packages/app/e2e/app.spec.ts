@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** 図の画面で、全カードの計測と描画が終わるまで待つ。 */
 async function waitForCanvas(page: Page): Promise<void> {
   await page.waitForFunction(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>("canvas.blc-canvas");
+    const canvas = document.querySelector<HTMLCanvasElement>("canvas[data-part=canvas]");
     return canvas?.dataset.measured === "true" && Number(canvas.dataset.paints ?? 0) > 0;
   });
 }
@@ -21,7 +21,7 @@ const uniqueName = (label: string) => `${label} ${Date.now()}`;
 test("作った図に入力すると自動で保存され、開き直しても残っている", async ({ page }) => {
   const name = uniqueName("自動保存");
   await createDiagram(page, name);
-  await expect(page.locator(".blc-card")).toHaveCount(1);
+  await expect(page.locator("[data-part=card]")).toHaveCount(1);
 
   const what = page.getByPlaceholder("何を").first();
   await what.click();
@@ -152,7 +152,7 @@ test("登場人物の種別を変え、確認したい点からブロックに�
   const panel = page.getByRole("complementary", { name: "確認したい点" });
   await expect(panel).toContainText("「いつ」が未設定です");
   await panel.getByRole("button", { name: /「いつ」が未設定です/ }).click();
-  await expect(page.locator(".blc-finding")).toBeVisible();
+  await expect(page.locator("[data-part=finding]")).toBeVisible();
 });
 
 test("レーン表示に切り替えると、登場人物ごとの行に並び、開き直しても表示を覚えている", async ({ page }) => {
@@ -162,7 +162,7 @@ test("レーン表示に切り替えると、登場人物ごとの行に並び�
   await page.keyboard.press("Enter");
   await expect(status(page)).toHaveText("保存済み");
 
-  const paints = () => page.evaluate(() => Number(document.querySelector<HTMLCanvasElement>("canvas.blc-canvas")?.dataset.paints));
+  const paints = () => page.evaluate(() => Number(document.querySelector<HTMLCanvasElement>("canvas[data-part=canvas]")?.dataset.paints));
   const before = await paints();
   await page.getByRole("button", { name: "レーン", exact: true }).click();
   await expect(page.getByRole("button", { name: "レーン", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -181,12 +181,12 @@ test("レーン表示に切り替えると、登場人物ごとの行に並び�
 test("分解したブロックを、全部閉じる・全部開くで開閉できる", async ({ page }) => {
   await createDiagram(page, uniqueName("開閉"));
   await page.getByRole("button", { name: "中を開く (分解)" }).click();
-  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await expect(page.locator("[data-part=frame-head]")).toHaveCount(1);
   await page.getByRole("button", { name: "全部閉じる" }).click();
-  await expect(page.locator(".blc-frame-head")).toHaveCount(0);
-  await expect(page.locator(".blc-card.is-parent")).toHaveCount(1);
+  await expect(page.locator("[data-part=frame-head]")).toHaveCount(0);
+  await expect(page.locator("[data-part=card][data-parent]")).toHaveCount(1);
   await page.getByRole("button", { name: "全部開く" }).click();
-  await expect(page.locator(".blc-frame-head")).toHaveCount(1);
+  await expect(page.locator("[data-part=frame-head]")).toHaveCount(1);
 });
 
 test("登場人物のアイコン (emoji・Material Symbols・画像) を変えられ、開き直しても残る", async ({ page }) => {
@@ -194,7 +194,7 @@ test("登場人物のアイコン (emoji・Material Symbols・画像) を変え�
   await page.getByPlaceholder("誰が").first().click();
   await page.keyboard.type("取引先");
   await page.keyboard.press("Enter");
-  const avatar = page.locator(".blc-card .blc-avatar").first();
+  const avatar = page.locator("[data-part=card] .blc-avatar").first();
   // 何も指定しなければ、ID から決まる模様になる
   await expect(avatar.locator("svg rect").first()).toBeAttached();
 
@@ -213,17 +213,17 @@ test("登場人物のアイコン (emoji・Material Symbols・画像) を変え�
   await style.getByLabel("emoji を検索").fill("オフィスビル");
   await style.getByRole("option", { name: "オフィスビル", exact: true }).click();
   // 決定するまでは、見本だけが変わる
-  await expect(style.locator(".blc-avatar-emoji")).toHaveText("🏢");
-  await expect(avatar.locator(".blc-avatar-emoji")).toHaveCount(0);
+  await expect(style.locator("[data-part=avatar-emoji]")).toHaveText("🏢");
+  await expect(avatar.locator("[data-part=avatar-emoji]")).toHaveCount(0);
   await decide.click();
   await expect(style).toBeHidden();
-  await expect(avatar.locator(".blc-avatar-emoji")).toHaveText("🏢");
+  await expect(avatar.locator("[data-part=avatar-emoji]")).toHaveText("🏢");
 
   // キャンセルすると変わらない
   await openStyle();
   await style.getByRole("radio", { name: "自動" }).click();
   await style.getByRole("button", { name: "キャンセル" }).click();
-  await expect(avatar.locator(".blc-avatar-emoji")).toHaveText("🏢");
+  await expect(avatar.locator("[data-part=avatar-emoji]")).toHaveText("🏢");
 
   await openStyle();
   await style.getByRole("radio", { name: "Material Symbols" }).click();
@@ -249,7 +249,7 @@ test("登場人物のアイコン (emoji・Material Symbols・画像) を変え�
 
   await page.reload();
   await waitForCanvas(page);
-  await expect(page.locator(".blc-card .blc-avatar img").first()).toHaveAttribute("src", /^data:image\/webp;base64,/);
+  await expect(page.locator("[data-part=card] .blc-avatar img").first()).toHaveAttribute("src", /^data:image\/webp;base64,/);
 });
 
 test("メニューのズームイン・ズームアウト・ズームリセットで拡大率が変わる", async ({ page }) => {
@@ -272,7 +272,7 @@ test("メニューのズームイン・ズームアウト・ズームリセッ�
 
 test("ほかから命令で編集されると、開いている画面が読み直さずに追いつく", async ({ page }) => {
   await createDiagram(page, uniqueName("外からの編集"));
-  await expect(page.locator(".blc-card")).toHaveCount(1);
+  await expect(page.locator("[data-part=card]")).toHaveCount(1);
   const id = decodeURIComponent(new URL(page.url()).hash.replace("#/d/", ""));
   const { diagram } = (await (await page.request.get(`/api/diagrams/${id}`)).json()) as { diagram: { rootIds: string[] } };
   const first = diagram.rootIds[0];
@@ -288,8 +288,8 @@ test("ほかから命令で編集されると、開いている画面が読み�
   });
   expect(response.status()).toBe(200);
 
-  await expect(page.locator(".blc-card")).toHaveCount(2);
-  await expect(page.locator('.blc-card input.blc-name[value="入力と提出"]')).toHaveCount(1);
+  await expect(page.locator("[data-part=card]")).toHaveCount(2);
+  await expect(page.locator('[data-part=card] input[data-part=name][value="入力と提出"]')).toHaveCount(1);
   await expect(status(page)).toHaveText("保存済み");
 
   // 取り込んだあとも、この画面から続けて編集して保存できる (version が追いついている)

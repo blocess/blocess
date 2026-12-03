@@ -4,5 +4,5 @@ export { DiagramCanvas, supportsHtmlInCanvas, type DiagramCanvasHandle, type Dia
 export { applyIntent, type Intent, type IntentResult } from "./intent.ts";
 export type { View } from "./paint.ts";
 export { describeFinding, findingLevel, findingsByBlock, type FindingLevel } from "./findings.ts";
-export { Icon, iconCss } from "./Icon.tsx";
-export { ActorAvatar, actorColorOf, actorCss, identiconCells } from "./actor.tsx";
+export { Icon } from "./Icon.tsx";
+export { ActorAvatar, actorColorOf, identiconCells } from "./actor.tsx";

@@ -1,7 +1,9 @@
 /** 登場人物の色とアイコン。 */
 import type { CSSProperties, ReactNode } from "react";
 import type { Diagram, Id } from "@blocess/core";
+import avatarStyles from "./actor.module.css";
 import { Icon } from "./Icon.tsx";
+import styles from "./styles.module.css";
 
 /** 登場人物に、並び順で割り当てる色 */
 const ACTOR_COLORS = ["#4a6fa5", "#c0713a", "#4f8a5b", "#8a5fa8", "#b0506a", "#3f8f96", "#8c7a2e", "#6a7280"];
@@ -58,13 +60,13 @@ export function ActorAvatar(props: { diagram: Diagram; actorId: Id | null; size?
   const icon = actor?.icon ?? null;
   const style = { "--blc-actor": actorColorOf(diagram, actorId), width: size, height: size, fontSize: size } as CSSProperties;
   return (
-    <span className={`blc-avatar${actor ? "" : " is-empty"}`} style={style} title={name} role="img" aria-label={name}>
+    <span className={`${avatarStyles.avatar} blc-avatar${actor ? "" : ` ${avatarStyles.empty}`}`} style={style} title={name} role="img" aria-label={name}>
       {!actor ? (
         <Icon name="person" />
       ) : icon === null ? (
         <Identicon seed={actor.id} />
       ) : icon.type === "emoji" ? (
-        <span className="blc-avatar-emoji">{icon.value}</span>
+        <span className={avatarStyles.emoji} data-part="avatar-emoji">{icon.value}</span>
       ) : icon.type === "symbol" ? (
         <Icon name={icon.name} />
       ) : (
@@ -73,16 +75,6 @@ export function ActorAvatar(props: { diagram: Diagram; actorId: Id | null; size?
     </span>
   );
 }
-
-export const actorCss = `
-.blc-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; vertical-align: middle;
-  border-radius: 22%; background: color-mix(in srgb, var(--blc-actor) 14%, #fff); color: var(--blc-actor); line-height: 1; }
-.blc-avatar.is-empty { background: #eef0f4; }
-.blc-avatar svg { width: 100%; height: 100%; fill: currentColor; }
-.blc-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.blc-avatar .blc-icon { font-size: 0.72em; }
-.blc-avatar-emoji { font-size: 0.66em; line-height: 1; }
-`;
 
 /** canvas に描く対象であることを示す属性 (React の型に無い)。 */
 const DRAWABLE = { drawable: "" } as Record<string, string>;
@@ -93,9 +85,9 @@ export function LaneLabel(props: { diagram: Diagram; actorId: Id | null; width: 
   const { diagram, actorId } = props;
   const actor = actorId === null ? undefined : diagram.actors[actorId];
   return (
-    <div className="blc-lane-label" data-node-id={laneNodeId(actorId)} style={{ width: props.width }} {...DRAWABLE}>
+    <div className={styles.laneLabel} data-node-id={laneNodeId(actorId)} style={{ width: props.width }} {...DRAWABLE}>
       <ActorAvatar diagram={diagram} actorId={actorId} size={28} />
-      <span className="blc-lane-text">
+      <span className={styles.laneText}>
         <strong>{actor?.name ?? "(未設定)"}</strong>
         {actor && <small>{KIND_LABEL[actor.kind]}</small>}
       </span>
