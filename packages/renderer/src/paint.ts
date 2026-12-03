@@ -197,7 +197,7 @@ function dashed(path: Point[], on: number, off: number): Piece[] {
 const GROOVE_HALF_WIDTH = 3;
 /** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
 const RAISE_WIDTH = 18;
-/** パスの始まりで、盛り上がった筋が地まで下る長さ */
+/** パスの始まりで、溝が本来の深さになるまでの長さ */
 const GROW_LENGTH = 48;
 const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount" | "growLength"> = {
   // 溝とブロックで、斜面の最も急な場所の傾きをそろえる (影と光が同じ濃さになる)。
@@ -209,8 +209,8 @@ const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount
   shadeColor: [0.5, 0.56, 0.66],
   lightGain: 2.2,
   shadeGain: 1.25,
-  // ブロックの右と下に落ちる影の中では、溝をはっきり暗くする (ブロックから出る線の根元が濃くなる)
-  castGain: 3,
+  // ブロックから出てすぐの溝は、本来の深さの 3 割から始める
+  rootDepth: 0.3,
 };
 
 /** 矢印の先の三角の 3 点 (到着側は必ず左から右へ入る)。 */
@@ -334,7 +334,7 @@ export function paintDiagram(
       segments[cursor++] = toPixelY(from.y);
       segments[cursor++] = toPixelX(to.x);
       segments[cursor++] = toPixelY(to.y);
-      // パスの始まりからの道のり (ブロックから出てすぐの部分を、溝ではなく盛り上がった筋にするために使う)
+      // パスの始まりからの道のり (ブロックから出てすぐの溝を浅くするために使う)
       segments[cursor++] = travelled * pixelScale;
       segments[cursor++] = next * pixelScale;
       travelled = next;
