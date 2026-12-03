@@ -163,15 +163,24 @@ test("成果の渡し先を、登場人物から選べる", async ({ page }) => 
   await expect(card.getByRole("button", { name: "渡し先を決める" })).toHaveCount(0);
 });
 
-test("縦の scroll で拡大縮小し、何もない場所を引きずると移動する", async ({ page }) => {
+test("scroll で移動し、Cmd を押しながらの scroll で拡大縮小し、何もない場所を引きずると移動する", async ({ page }) => {
   await open(page, "fixture=invoice&expanded=all&view=40,40,1");
   const canvas = page.locator("canvas.blc-canvas");
   const scale = async () => Number(await canvas.getAttribute("data-scale"));
   const card = page.locator('.blc-card:has(input.blc-name[value="雛形の準備"])');
   const before = (await card.boundingBox()) as { x: number; y: number; width: number };
 
-  // pointer の位置を中心に拡大する: pointer の下にある点は動かない
+  // scroll は、その分だけ図を動かす (拡大率は変わらない)
   await page.mouse.move(before.x, before.y);
+  await page.mouse.wheel(30, 50);
+  await expect.poll(async () => (await card.boundingBox())?.y).toBeCloseTo(before.y - 50, 0);
+  expect((await card.boundingBox())?.x).toBeCloseTo(before.x - 30, 0);
+  expect(await scale()).toBe(1);
+  await page.mouse.wheel(-30, -50);
+  await expect.poll(async () => (await card.boundingBox())?.y).toBeCloseTo(before.y, 0);
+
+  // Cmd を押しながらの scroll は、pointer の位置を中心に拡大する: pointer の下にある点は動かない
+  await page.keyboard.down("Meta");
   await page.mouse.wheel(0, -200);
   await expect.poll(scale).toBeGreaterThan(1.2);
   const zoomed = (await card.boundingBox()) as { x: number; y: number; width: number };
@@ -183,6 +192,7 @@ test("縦の scroll で拡大縮小し、何もない場所を引きずると移
   await page.mouse.wheel(0, 900);
   await expect.poll(scale).toBeLessThan(0.45);
   await expect(page.locator(".blc-root")).toHaveClass(/is-compact/);
+  await page.keyboard.up("Meta");
 
   // 何もない場所 (右下) を引きずると、その分だけ動く
   const from = (await card.boundingBox()) as { x: number; y: number };

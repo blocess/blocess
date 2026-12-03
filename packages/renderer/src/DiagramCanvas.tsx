@@ -363,18 +363,19 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
       const view = viewRef.current;
-      // 横方向の scroll は左右の移動、縦方向は拡大縮小。行単位で届く mouse は pixel に直す。
+      // 行単位で届く mouse は pixel に直す
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
       const dx = event.deltaX * unit;
       const dy = event.deltaY * unit;
-      if (Math.abs(dx) > Math.abs(dy)) {
-        viewRef.current = { ...view, x: view.x - dx };
+      // scroll は上下左右の移動。Cmd (Windows などでは Ctrl) を押しながらの縦の scroll と、trackpad の pinch は拡大縮小
+      if (!event.metaKey && !event.ctrlKey) {
+        viewRef.current = { ...view, x: view.x - dx, y: view.y - dy };
         canvas.requestPaint();
         return;
       }
-      // trackpad の pinch (ctrlKey 付きで届く) は動きが小さいので、感度を上げる
+      // trackpad の pinch (ctrlKey だけが付いて届く) は動きが小さいので、感度を上げる
       const rect = canvas.getBoundingClientRect();
-      const sensitivity = event.ctrlKey ? 0.01 : 0.0015;
+      const sensitivity = event.ctrlKey && !event.metaKey ? 0.01 : 0.0015;
       zoomAt(event.clientX - rect.left, event.clientY - rect.top, view.scale * Math.exp(-dy * sensitivity));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
