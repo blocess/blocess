@@ -160,12 +160,13 @@ void main() {
   float raiseLit = clamp(raiseDifference * uLightGain, 0.0, 1.0);
   float raiseShade = clamp(-raiseDifference * uShadeGain, 0.0, 1.0);
 
-  // ブロックの影は、その中を通る溝にも落ちる: 溝を、深い場所ほど暗くし、溝の壁に当たる光を消す。
-  // ブロックとのつなぎ目には光が差し込むので、そこだけ影を弱める
+  // ブロックとのつなぎ目には光が差し込む。溝の中のその場所では、ブロックの影 (溝に落ちる分も、上に重ねる分も) を弱める
   vec3 here = texture(uHeight, vUv).rgb;
+  float open = 1.0 - uSeamLight * here.b;
+  raiseShade *= open;
+  // ブロックの影は、その中を通る溝にも落ちる: 溝を、深い場所ほど暗くし、溝の壁に当たる光を消す
   float inShadow = clamp(raiseShade * uCastGain, 0.0, 1.0);
-  float falling = inShadow * here.r * (1.0 - uSeamLight * here.b);
-  grooveShade = clamp(grooveShade + falling, 0.0, 1.0);
+  grooveShade = clamp(grooveShade + inShadow * here.r, 0.0, 1.0);
   grooveLit *= 1.0 - inShadow;
 
   // 溝の影と光を描き、その上にブロックの斜面の影と光を重ねる (色には透明度を掛けておく)
