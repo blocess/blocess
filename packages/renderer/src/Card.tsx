@@ -615,7 +615,7 @@ function minutesLabel(minutes: number): string {
   return Number.isInteger(hours) ? `${hours}時間` : `${hours.toFixed(1)}時間`;
 }
 
-/** 閉じた親。中身は子から導出した要約で、入力できるのは名前だけ。 */
+/** 閉じた親。中身は子から導出した要約 (誰が・成果・合計) で、入力できるのは名前だけ。「いつ」は出さない。 */
 export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: CardContext }): ReactNode {
   const { block, ctx } = props;
   const { diagram, readOnly, emit } = ctx;
@@ -626,12 +626,6 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
     waitMinutes !== null && `待ち ${minutesLabel(waitMinutes)}`,
     cost !== null && `${cost.toLocaleString("ja-JP")}円`,
   ].filter(Boolean);
-  const triggerText = (trigger: Trigger): string =>
-    trigger.kind === "outcome"
-      ? trigger.outcomeIds.length === 0
-        ? "参照先の成果がありません"
-        : trigger.outcomeIds.map((id) => `「${outcomeLabel(ctx, id)}」`).join(" と ") + " のあと"
-      : trigger.text || `(${KIND_LABEL[trigger.kind]}・未入力)`;
   return (
     <div
       className={`blc-card is-parent${ctx.selected.has(block.id) ? " is-selected" : ""}`}
@@ -652,13 +646,6 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
         <FindingBadge blockId={block.id} ctx={ctx} />
         <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
       </div>
-      <div className="blc-label">いつ</div>
-      {summary.incoming.map(({ trigger }) => (
-        <div className="blc-row" key={trigger.id} data-trigger-id={trigger.id}>
-          <span className="blc-static">{triggerText(trigger)}</span>
-        </div>
-      ))}
-      {summary.incoming.length === 0 && <div className="blc-row blc-muted">未設定</div>}
       <div className="blc-label">誰が</div>
       <div className="blc-actors">
         {summary.actorIds.map((id) => (
