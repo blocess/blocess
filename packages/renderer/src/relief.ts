@@ -1,13 +1,15 @@
 /**
- * パスを「地に刻んだ溝」として描く shader (WebGL2)。
+ * 図の凹凸を描く shader (WebGL2)。パスの溝 (くぼみ) と、ブロックの浮き出しを扱う。
  *
- * 線は描かない。溝の深さの地図を作り、その傾きに左上からの光を当てて、影と光だけを出す。
+ * 線や面は塗らない。高さの地図を作り、その傾きに左上からの光を当てて、影と光だけを出す。
  *
- * 1. 深さ: 線分ごとに、線分からの距離で決まる深さ (中心で 1、縁で 0) を texture に描く。
- *    矢印の先の三角は、縁から内側へ深くなるくぼみとして描く。
- *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、溝がなめらかにつながる。
- * 2. 光: 深さの傾きから面の向き (法線) を出し、左上の光に向いた壁を明るく、背いた壁を暗くする。
- *    平らな場所 (溝の外と、溝の底の中心) は透明のままなので、地がそのまま見える。
+ * 1. 高さ: texture の 2 つの channel に、くぼみの深さ (R) と浮き出しの高さ (G) を描く。
+ *    - 線分: 線分からの距離で決まる深さ (中心で 1、縁で 0)。
+ *    - 矢印の先の三角: 縁から内側へ深くなるくぼみ。
+ *    - ブロック: 角を丸めた四角の内側が高さ 1 の台で、縁から外へなだらかに下る。
+ *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、なめらかにつながる。
+ * 2. 光: 高さの傾きから面の向き (法線) を出し、左上の光に向いた斜面を明るく、背いた斜面を暗くする。
+ *    平らな場所 (地、溝の底の中心、ブロックの上) は透明のままなので、下に描いたものがそのまま見える。
  *
  * 結果は透明な地の画像になる。呼び出し側が 2D の canvas に重ねる。
  */
@@ -42,7 +44,16 @@ flat in vec2 vSecond;
 flat in vec2 vThird;
 flat in float vKind;
 uniform float uHalfWidth;
+uniform float uRaiseWidth;
+/** 溝の濃さ (0〜1)。配置が動いている途中は、溝を浅くして薄く見せる */
+uniform float uGrooveAmount;
 out vec4 outColor;
+
+/** 角を丸めた四角の縁までの、符号付きの距離 (内側が負) */
+float toRoundedBox(vec2 p, vec2 center, vec2 halfSize, float radius) {
+  vec2 q = abs(p - center) - halfSize + radius;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
 
 /** 線分までの距離 */
 float toSegment(vec2 p, vec2 a, vec2 b) {
@@ -71,15 +82,23 @@ float toTriangle(vec2 p, vec2 a, vec2 b, vec2 c) {
 }
 
 void main() {
-  float depth;
   if (vKind < 0.5) {
     // 線: 溝の断面は、縁と底でなだらかになる U 字
-    depth = 1.0 - smoothstep(0.0, 1.0, toSegment(vPosition, vFirst, vSecond) / uHalfWidth);
-  } else {
+    float depth = 1.0 - smoothstep(0.0, 1.0, toSegment(vPosition, vFirst, vSecond) / uHalfWidth);
+    outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
+  } else if (vKind < 1.5) {
     // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
-    depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
+    float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
+    outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
+  } else {
+    // ブロック: 内側は高さ 1 の台。縁から外へ、uRaiseWidth の間で下る。
+    // 縁のすぐ外が最も急で、離れるほどなだらかになる (影と光が、縁で最も濃く、外へ消えていく)。
+    // vThird は (角の丸み, 濃さ)。現れる途中のブロックは、濃さの分だけ低くする
+    float outside = max(toRoundedBox(vPosition, vFirst, vSecond, vThird.x), 0.0);
+    float falling = 1.0 - clamp(outside / uRaiseWidth, 0.0, 1.0);
+    float height = vThird.y * falling * falling;
+    outColor = vec4(0.0, height, 0.0, 0.0);
   }
-  outColor = vec4(depth);
 }`;
 
 const LIGHT_VERTEX = `#version 300 es
@@ -93,11 +112,13 @@ void main() {
 const LIGHT_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUv;
-uniform sampler2D uDepth;
+uniform sampler2D uHeight;
 uniform vec2 uSize;
 uniform float uHalfWidth;
-/** 溝の深さ (幅の半分に対する比)。大きいほど壁が急になり、影と光が強く出る */
-uniform float uSteepness;
+uniform float uRaiseWidth;
+/** 斜面の急さ (幅に対する高さの比)。大きいほど、影と光が強く出る */
+uniform float uGrooveSteepness;
+uniform float uRaiseSteepness;
 uniform vec3 uLightColor;
 uniform vec3 uShadeColor;
 uniform float uLightGain;
@@ -105,18 +126,19 @@ uniform float uShadeGain;
 out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
-  // texture の v は上向きなので、画面の下は v を減らす向き
-  float left = texture(uDepth, vUv - vec2(texel.x, 0.0)).r;
-  float right = texture(uDepth, vUv + vec2(texel.x, 0.0)).r;
-  float up = texture(uDepth, vUv + vec2(0.0, texel.y)).r;
-  float down = texture(uDepth, vUv - vec2(0.0, texel.y)).r;
-  // 深さの傾き (画面の座標で、幅の半分あたり)
-  vec2 slope = vec2(right - left, down - up) * 0.5 * uHalfWidth;
-  // 面の高さは -深さ。法線は、深くなる向きに傾く
-  vec3 normal = normalize(vec3(slope * uSteepness, 1.0));
+  // texture の v は上向きなので、画面の下は v を減らす向き。R がくぼみの深さ、G が浮き出しの高さ
+  vec2 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rg;
+  vec2 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rg;
+  vec2 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rg;
+  vec2 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rg;
+  // 画面の座標での傾き (それぞれの幅あたり)
+  vec2 grooveSlope = vec2(right.r - left.r, down.r - up.r) * 0.5 * uHalfWidth;
+  vec2 raiseSlope = vec2(right.g - left.g, down.g - up.g) * 0.5 * uRaiseWidth;
+  // 面の高さは「浮き出し - くぼみ」。法線は、低くなる向きに傾く
+  vec3 normal = normalize(vec3(grooveSlope * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
   // 光は左上の手前から
   vec3 light = normalize(vec3(-1.0, -1.0, 1.4));
-  // 平らな面との明るさの差。正なら光が当たる壁、負なら影になる壁
+  // 平らな面との明るさの差。正なら光が当たる斜面、負なら影になる斜面
   float difference = dot(normal, light) - light.z;
   float lit = clamp(difference * uLightGain, 0.0, 1.0);
   float shaded = clamp(-difference * uShadeGain, 0.0, 1.0);
@@ -126,10 +148,15 @@ void main() {
   outColor = color;
 }`;
 
-export interface GrooveStyle {
+export interface ReliefStyle {
   /** 溝の幅の半分 (画面の pixel) */
   halfWidth: number;
-  steepness: number;
+  grooveSteepness: number;
+  /** ブロックの縁から外へ、高さが下る幅 (画面の pixel) */
+  raiseWidth: number;
+  raiseSteepness: number;
+  /** 溝の濃さ (0〜1) */
+  grooveAmount: number;
   /** 光と影の色 (0〜1 の RGB) と、強さ */
   lightColor: readonly [number, number, number];
   shadeColor: readonly [number, number, number];
@@ -140,6 +167,8 @@ export interface GrooveStyle {
 interface Programs {
   gl: WebGL2RenderingContext;
   canvas: OffscreenCanvas;
+  /** 高さの texture に、16 bit の小数を使えるか */
+  precise: boolean;
   depth: WebGLProgram;
   light: WebGLProgram;
   depthArray: WebGLVertexArrayObject;
@@ -177,8 +206,8 @@ function setUp(): Programs | null {
     const depth = link(gl, DEPTH_VERTEX, DEPTH_FRAGMENT);
     const light = link(gl, LIGHT_VERTEX, LIGHT_FRAGMENT);
 
-    // 線分 1 本、三角 1 つにつき、それを囲む四角形 (三角形 2 枚、6 頂点)。
-    // 頂点ごとに「位置、1 点目、2 点目、3 点目 (三角だけ)、種類 (0: 線分、1: 三角)」を持つ
+    // 線分 1 本、三角 1 つ、ブロック 1 つにつき、それを囲む四角形 (三角形 2 枚、6 頂点)。
+    // 頂点ごとに「位置、図形の値 3 組、種類 (0: 線分、1: 三角、2: ブロック)」を持つ
     const depthArray = gl.createVertexArray() as WebGLVertexArrayObject;
     const depthBuffer = gl.createBuffer() as WebGLBuffer;
     gl.bindVertexArray(depthArray);
@@ -199,9 +228,13 @@ function setUp(): Programs | null {
     gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
+    // 高さは、なだらかな斜面でも段が出ないよう、できれば 16 bit の小数で持つ
+    const precise = gl.getExtension("EXT_color_buffer_float") !== null || gl.getExtension("EXT_color_buffer_half_float") !== null;
+
     return {
       gl,
       canvas,
+      precise,
       depth,
       light,
       depthArray,
@@ -213,7 +246,7 @@ function setUp(): Programs | null {
       textureHeight: 0,
     };
   } catch (error) {
-    console.warn("blocess: パスの shader を用意できませんでした。線で描きます。", error);
+    console.warn("blocess: 凹凸の shader を用意できませんでした。2D の描画で代用します。", error);
     return null;
   }
 }
@@ -274,18 +307,37 @@ function writeTriangle(out: Float32Array, at: number, points: ArrayLike<number>,
   );
 }
 
-/**
- * 溝を描いた画像を返す。使えない環境 (WebGL2 が無い、context を失った) では null。
- * @param segments 線分の並び (x1, y1, x2, y2 を画面の pixel で、線分の数だけ)
- * @param triangles 矢印の先の三角の並び (3 点の x, y を画面の pixel で、三角の数だけ)
- */
-export function renderGrooves(
-  width: number,
-  height: number,
-  segments: Float32Array,
-  triangles: Float32Array,
-  style: GrooveStyle,
-): OffscreenCanvas | null {
+/** ブロックを囲む四角形。縁から外へ下る斜面の分だけ、ブロックより大きい。 */
+function writeBox(out: Float32Array, at: number, boxes: ArrayLike<number>, from: number, margin: number): void {
+  const x = boxes[from] as number;
+  const y = boxes[from + 1] as number;
+  const width = boxes[from + 2] as number;
+  const height = boxes[from + 3] as number;
+  writeQuad(
+    out,
+    at,
+    [
+      [x - margin, y - margin],
+      [x + width + margin, y - margin],
+      [x - margin, y + height + margin],
+      [x + width + margin, y + height + margin],
+    ],
+    [x + width / 2, y + height / 2, width / 2, height / 2, boxes[from + 4] as number, boxes[from + 5] as number, 2],
+  );
+}
+
+export interface ReliefShapes {
+  /** 線分の並び (x1, y1, x2, y2 を画面の pixel で、線分の数だけ) */
+  segments: Float32Array;
+  /** 矢印の先の三角の並び (3 点の x, y を画面の pixel で、三角の数だけ) */
+  triangles: Float32Array;
+  /** ブロックの並び (x, y, 幅, 高さ, 角の丸みを画面の pixel で、濃さを 0〜1 で、ブロックの数だけ) */
+  boxes: Float32Array;
+}
+
+/** 凹凸の影と光を描いた画像を返す。使えない環境 (WebGL2 が無い、context を失った) では null。 */
+export function renderRelief(width: number, height: number, shapes: ReliefShapes, style: ReliefStyle): OffscreenCanvas | null {
+  const { segments, triangles, boxes } = shapes;
   if (programs === undefined) programs = setUp();
   if (programs?.gl.isContextLost()) programs = setUp();
   if (!programs || width <= 0 || height <= 0) return null;
@@ -298,9 +350,11 @@ export function renderGrooves(
   }
   if (p.textureWidth !== width || p.textureHeight !== height) {
     gl.bindTexture(gl.TEXTURE_2D, p.texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (p.precise) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    // 隣の pixel をちょうど読むので、補間は要らない
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, p.target);
@@ -310,10 +364,11 @@ export function renderGrooves(
   }
   gl.viewport(0, 0, width, height);
 
-  // 1. 深さの地図
+  // 1. 高さの地図
   const segmentCount = segments.length / 4;
   const triangleCount = triangles.length / 6;
-  const count = segmentCount + triangleCount;
+  const boxCount = boxes.length / 6;
+  const count = segmentCount + triangleCount + boxCount;
   const vertices = new Float32Array(count * FLOATS_PER_QUAD);
   for (let i = 0; i < segmentCount; i++) {
     writeSegment(
@@ -327,12 +382,15 @@ export function renderGrooves(
     );
   }
   for (let i = 0; i < triangleCount; i++) writeTriangle(vertices, (segmentCount + i) * FLOATS_PER_QUAD, triangles, i * 6);
+  for (let i = 0; i < boxCount; i++) writeBox(vertices, (segmentCount + triangleCount + i) * FLOATS_PER_QUAD, boxes, i * 6, style.raiseWidth + 1);
   gl.bindFramebuffer(gl.FRAMEBUFFER, p.target);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(p.depth);
   gl.uniform2f(gl.getUniformLocation(p.depth, "uSize"), width, height);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uHalfWidth"), style.halfWidth);
+  gl.uniform1f(gl.getUniformLocation(p.depth, "uRaiseWidth"), style.raiseWidth);
+  gl.uniform1f(gl.getUniformLocation(p.depth, "uGrooveAmount"), style.grooveAmount);
   gl.bindVertexArray(p.depthArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, p.depthBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
@@ -348,10 +406,12 @@ export function renderGrooves(
   gl.useProgram(p.light);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, p.texture);
-  gl.uniform1i(gl.getUniformLocation(p.light, "uDepth"), 0);
+  gl.uniform1i(gl.getUniformLocation(p.light, "uHeight"), 0);
   gl.uniform2f(gl.getUniformLocation(p.light, "uSize"), width, height);
   gl.uniform1f(gl.getUniformLocation(p.light, "uHalfWidth"), style.halfWidth);
-  gl.uniform1f(gl.getUniformLocation(p.light, "uSteepness"), style.steepness);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uRaiseWidth"), style.raiseWidth);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uGrooveSteepness"), style.grooveSteepness);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uRaiseSteepness"), style.raiseSteepness);
   gl.uniform3f(gl.getUniformLocation(p.light, "uLightColor"), ...style.lightColor);
   gl.uniform3f(gl.getUniformLocation(p.light, "uShadeColor"), ...style.shadeColor);
   gl.uniform1f(gl.getUniformLocation(p.light, "uLightGain"), style.lightGain);
