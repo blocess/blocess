@@ -47,6 +47,27 @@ pnpm dev
 
 `ACCESS_TEAM_DOMAIN` を設定するまでは、deploy した Worker は誰の request も受け付けません。
 
+## AI Agent から編集する
+
+[`@blocess/mcp`](https://www.npmjs.com/package/@blocess/mcp) を使うと、Claude Code などの AI Agent が図を読み書きできます。
+
+```sh
+# 手元の開発用 server につなぐ (URL は pnpm dev が表示したもの)
+claude mcp add blocess --env BLOCESS_URL=http://localhost:5173 -- npx -y @blocess/mcp
+```
+
+deploy 先につなぐときは、Cloudflare Access の service token を使います。
+
+1. Cloudflare Zero Trust で service token を作ります。
+2. Access の application に、action が Service Auth の policy を足し、その service token を許可します。
+3. 編集もさせる場合は、Client ID を secret に入れます (入れなければ、読むことだけができます)。
+
+   ```sh
+   pnpm wrangler secret put EDITOR_SERVICE_TOKENS  # service token の Client ID (複数ならカンマ区切り)
+   ```
+
+4. MCP server に `BLOCESS_URL`、`BLOCESS_ACCESS_CLIENT_ID`、`BLOCESS_ACCESS_CLIENT_SECRET` を渡します。
+
 ## blocess を新しくする
 
 ```sh

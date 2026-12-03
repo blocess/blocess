@@ -38,6 +38,16 @@ pnpm create blocess my-flow
 
 D1 の作成、Cloudflare Access の設定、deploy の手順は、作った project の `README.md` にあります。
 
+### AI Agent から編集する
+
+MCP server を使うと、Claude Code などの AI Agent が図を読み書きできます。編集は、開いている画面に数秒で反映されます。
+
+```sh
+claude mcp add blocess --env BLOCESS_URL=http://127.0.0.1:5184 -- npx -y @blocess/mcp
+```
+
+deploy 先につなぐ方法と tool の一覧は、[`@blocess/mcp` の README](packages/mcp) にあります。
+
 ## package
 
 | package | 内容 |
@@ -47,6 +57,7 @@ D1 の作成、Cloudflare Access の設定、deploy の手順は、作った pro
 | [`@blocess/renderer`](packages/renderer) | HTML-in-Canvas での描画と、その場での編集 |
 | [`@blocess/app`](packages/app) | 画面と API (Cloudflare Workers、D1、Cloudflare Access) |
 | [`create-blocess`](packages/create-blocess) | deploy 用の project を作る |
+| [`@blocess/mcp`](packages/mcp) | AI Agent から図を読み書きする MCP server |
 
 ## 開発
 
