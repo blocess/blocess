@@ -12,6 +12,7 @@ import {
 } from "@blocess/core";
 import { ActorAvatar } from "./actor.tsx";
 import { Icon } from "./Icon.tsx";
+import styles from "./styles.module.css";
 import type { Intent } from "./intent.ts";
 
 /** canvas に描く対象であることを示す属性。React の型に無いので、まとめて展開する。 */
@@ -72,7 +73,7 @@ function sameFrameHead(
 /** 縮小したときに出す簡略表示。カードの大きさは変えず、中身の上に重ねる。 */
 function Compact(props: { title: string; children?: ReactNode }): ReactNode {
   return (
-    <div className="blc-compact" aria-hidden="true">
+    <div className={styles.compact} aria-hidden="true">
       <strong>{props.title || "(未入力)"}</strong>
       {props.children && <span>{props.children}</span>}
     </div>
@@ -85,7 +86,7 @@ function SelectButton(props: { blockId: Id; ctx: CardContext }): ReactNode {
   return (
     <button
       type="button"
-      className="blc-btn is-quiet blc-select is-on"
+      className={`${styles.btn} ${styles.quiet} ${styles.select} ${styles.on}`}
       title="選択をやめる"
       aria-label="選択をやめる"
       aria-pressed={true}
@@ -118,7 +119,7 @@ function FindingBadge(props: { blockId: Id; ctx: CardContext }): ReactNode {
   if (!list || list.length === 0) return null;
   const level = list.some((f) => f.level === "warning") ? "warning" : "hint";
   return (
-    <span className={`blc-finding is-${level}`} title={list.map((f) => f.text).join("\n")} data-finding-count={list.length}>
+    <span className={`${styles.finding} ${styles[level]}`} data-part="finding" title={list.map((f) => f.text).join("\n")} data-finding-count={list.length}>
       {list.length}
     </span>
   );
@@ -130,11 +131,11 @@ function outcomeLabel(ctx: CardContext, outcomeId: Id): string {
   return ctx.outcomeTexts.get(outcomeId) || "(未入力の成果)";
 }
 
-function Button(props: { icon: string; title: string; quiet?: boolean; className?: string; onClick(): void }): ReactNode {
+function Button(props: { icon: string; title: string; quiet?: boolean; className?: string | undefined; onClick(): void }): ReactNode {
   return (
     <button
       type="button"
-      className={`blc-btn${props.quiet ? " is-quiet" : ""} ${props.className ?? ""}`}
+      className={`${styles.btn}${props.quiet ? ` ${styles.quiet}` : ""} ${props.className ?? ""}`}
       title={props.title}
       aria-label={props.title}
       onClick={props.onClick}
@@ -150,7 +151,7 @@ function ActorInput(props: { name: string; readOnly: boolean; onCommit(name: str
   useEffect(() => setDraft(props.name), [props.name]);
   return (
     <input
-      className="blc-text"
+      className={styles.text}
       list="blc-actors"
       placeholder="誰が"
       value={draft}
@@ -176,9 +177,9 @@ function TriggerRow(props: {
     ctx.emit({ type: "updateTrigger", blockId: block.id, triggerId: trigger.id, patch });
   if (trigger.kind !== "outcome") {
     return (
-      <div className="blc-row" data-trigger-id={trigger.id}>
+      <div className={styles.row} data-trigger-id={trigger.id}>
         {ctx.readOnly ? (
-          <span className="blc-muted">{KIND_LABEL[trigger.kind]}</span>
+          <span className={styles.muted}>{KIND_LABEL[trigger.kind]}</span>
         ) : (
           <select value={trigger.kind} onChange={(e) => update({ kind: e.target.value as "schedule" | "external" })}>
             <option value="schedule">定期</option>
@@ -186,7 +187,7 @@ function TriggerRow(props: {
           </select>
         )}
         <input
-          className="blc-text"
+          className={styles.text}
           placeholder={trigger.kind === "schedule" ? "例: 数ヶ月に一度" : "例: 問い合わせが来たら"}
           value={trigger.text}
           readOnly={ctx.readOnly}
@@ -204,20 +205,20 @@ function TriggerRow(props: {
     );
   }
   return (
-    <div className="blc-row" data-trigger-id={trigger.id}>
+    <div className={styles.row} data-trigger-id={trigger.id}>
       {props.pick && (
         <input
           type="checkbox"
-          className="blc-pick"
+          className={styles.pick}
           title="束ねる対象に選ぶ"
           aria-label="束ねる対象に選ぶ"
           checked={props.pick.on}
           onChange={props.pick.toggle}
         />
       )}
-      <span className="blc-static">
+      <span className={styles.static}>
         {trigger.outcomeIds.length === 0 ? (
-          <span className="blc-muted">参照先の成果がありません</span>
+          <span className={styles.muted}>参照先の成果がありません</span>
         ) : (
           trigger.outcomeIds.map((id) => `「${outcomeLabel(ctx, id)}」`).join(" と ") +
           (trigger.outcomeIds.length > 1 ? " がすべてそろったあと" : " のあと")
@@ -225,7 +226,7 @@ function TriggerRow(props: {
         {!ctx.readOnly && trigger.outcomeIds.length > 1 && (
           <button
             type="button"
-            className="blc-link blc-unbundle"
+            className={`${styles.link} ${styles.unbundle}`}
             onClick={() => ctx.emit({ type: "unbundleTrigger", blockId: block.id, triggerId: trigger.id })}
           >
             束ねを解く
@@ -268,7 +269,7 @@ function Handle(props: {
   return (
     <button
       type="button"
-      className="blc-btn blc-handle"
+      className={`${styles.btn} ${styles.handle}`}
       title="次のブロックを追加 (引きずると既存のブロックにつなぐ)"
       aria-label="次のブロックを追加"
       data-outcome-id={outcomeId}
@@ -305,15 +306,18 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         };
   return (
     <div
-      className={`blc-card${ctx.selected.has(block.id) ? " is-selected" : ""}`}
+      className={`${styles.card}${ctx.selected.has(block.id) ? ` ${styles.selected}` : ""}`}
+      data-part="card"
+      data-selected={ctx.selected.has(block.id) ? "" : undefined}
       data-node-id={block.id}
       data-block-id={block.id}
       {...drawable}
       {...selectOnClick(ctx, block.id)}
     >
-      <div className="blc-head">
+      <div className={styles.head}>
         <input
-          className="blc-name"
+          className={styles.name}
+          data-part="name"
           placeholder="名前 (任意)"
           value={block.name}
           readOnly={readOnly}
@@ -331,15 +335,15 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         )}
       </div>
 
-      <div className="blc-label">いつ</div>
+      <div className={styles.label}>いつ</div>
       {block.triggers.map((trigger) => (
         <TriggerRow key={trigger.id} block={block} trigger={trigger} ctx={ctx} {...pickFor(trigger)} />
       ))}
-      {block.triggers.length === 0 && <div className="blc-row blc-muted">未設定</div>}
+      {block.triggers.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
       {pickedIds.length >= 2 && (
         <button
           type="button"
-          className="blc-link"
+          className={styles.link}
           onClick={() => {
             emit({ type: "bundleTriggers", blockId: block.id, triggerIds: pickedIds });
             setPicked(new Set());
@@ -350,15 +354,15 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
       )}
       {!readOnly && (
         <Button
-          className="blc-add-trigger"
+          className={styles.addTrigger}
           icon="add"
           title="「いつ」を追加 (定期・外部の出来事)"
           onClick={() => emit({ type: "addTrigger", blockId: block.id, kind: "schedule" })}
         />
       )}
 
-      <div className="blc-label">誰が</div>
-      <div className="blc-row">
+      <div className={styles.label}>誰が</div>
+      <div className={styles.row}>
         <ActorAvatar diagram={diagram} actorId={block.actorId} size={20} />
         <ActorInput
           name={actorName}
@@ -367,7 +371,7 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         />
       </div>
 
-      <div className="blc-label">何を</div>
+      <div className={styles.label}>何を</div>
       <textarea
         placeholder="何を"
         value={block.what}
@@ -375,18 +379,18 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { what: e.target.value } })}
       />
 
-      <div className="blc-label">成果</div>
+      <div className={styles.label}>成果</div>
       {block.outcomes.map((outcome) => (
         <OutcomeRow key={outcome.id} outcome={outcome} ctx={ctx} />
       ))}
       {block.outcomes.length === 0 && (
-        <div className="blc-row blc-muted">
+        <div className={`${styles.row} ${styles.muted}`}>
           未設定
           <Handle ctx={ctx} source={{ blockId: block.id }} />
         </div>
       )}
       {!readOnly && (
-        <button type="button" className="blc-link" onClick={() => emit({ type: "addOutcome", blockId: block.id })}>
+        <button type="button" className={styles.link} onClick={() => emit({ type: "addOutcome", blockId: block.id })}>
           成果を追加
         </button>
       )}
@@ -411,9 +415,9 @@ function OutcomeRow(props: { outcome: Outcome; ctx: CardContext }): ReactNode {
   const recipient = outcome.recipientActorId === null ? undefined : diagram.actors[outcome.recipientActorId];
   return (
     <>
-      <div className="blc-row" data-anchor-outcome={outcome.id}>
+      <div className={styles.row} data-anchor-outcome={outcome.id}>
         <input
-          className="blc-text"
+          className={styles.text}
           placeholder="成果"
           value={outcome.text}
           readOnly={readOnly}
@@ -428,10 +432,10 @@ function OutcomeRow(props: { outcome: Outcome; ctx: CardContext }): ReactNode {
         <Handle ctx={ctx} source={{ outcomeId: outcome.id }} />
       </div>
       {(recipient || (choosing && !readOnly)) && (
-        <div className="blc-row blc-recipient">
-          <Icon name="arrow_forward" className="blc-muted" />
+        <div className={`${styles.row} ${styles.recipient}`}>
+          <Icon name="arrow_forward" className={styles.muted} />
           {readOnly ? (
-            <span className="blc-static">{recipient?.name}</span>
+            <span className={styles.static}>{recipient?.name}</span>
           ) : (
             <select
               aria-label="渡し先"
@@ -478,13 +482,13 @@ function DurationInput(props: {
     if (props.value) setUnit(props.value.unit);
   }, [props.value]);
   return (
-    <div className="blc-row">
-      <span className="blc-field-label">{props.label}</span>
+    <div className={styles.row}>
+      <span className={styles.fieldLabel}>{props.label}</span>
       <input
         type="number"
         min={0}
         step="any"
-        className="blc-num"
+        className={styles.num}
         aria-label={props.label}
         value={props.value?.value ?? ""}
         readOnly={props.readOnly}
@@ -531,21 +535,21 @@ function Details(props: { block: Block; ctx: CardContext }): ReactNode {
   ].filter(Boolean);
   return (
     <>
-      <button type="button" className="blc-link blc-details-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={`${styles.link} ${styles.detailsToggle}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? "keyboard_arrow_down" : "keyboard_arrow_right"} />
         詳細{!open && summary.length > 0 ? `: ${summary.join(" / ")}` : ""}
       </button>
       {open && (
-        <div className="blc-details">
+        <div className={styles.details}>
           <DurationInput label="所要時間" value={block.duration} defaultUnit="minute" readOnly={readOnly} onChange={(duration) => update({ duration })} />
           <DurationInput label="待ち時間" value={block.waitTime} defaultUnit="day" readOnly={readOnly} onChange={(waitTime) => update({ waitTime })} />
-          <div className="blc-row">
-            <span className="blc-field-label">費用</span>
+          <div className={styles.row}>
+            <span className={styles.fieldLabel}>費用</span>
             <input
               type="number"
               min={0}
               step="any"
-              className="blc-num"
+              className={styles.num}
               aria-label="費用"
               value={block.cost ?? ""}
               readOnly={readOnly}
@@ -555,20 +559,20 @@ function Details(props: { block: Block; ctx: CardContext }): ReactNode {
                 else if (Number.isFinite(value) && value >= 0) update({ cost: value });
               }}
             />
-            <span className="blc-muted">円</span>
+            <span className={styles.muted}>円</span>
           </div>
-          <div className="blc-label">課題</div>
+          <div className={styles.label}>課題</div>
           <textarea
             placeholder="課題 (例: 差し戻しが多い)"
             value={block.issue}
             readOnly={readOnly}
             onChange={(e) => update({ issue: e.target.value })}
           />
-          <div className="blc-label">道具・資料</div>
+          <div className={styles.label}>道具・資料</div>
           {block.resources.map((resource) => (
-            <div className="blc-row" key={resource.id}>
+            <div className={styles.row} key={resource.id}>
               <input
-                className="blc-text"
+                className={styles.text}
                 placeholder="名前"
                 value={resource.name}
                 readOnly={readOnly}
@@ -577,7 +581,7 @@ function Details(props: { block: Block; ctx: CardContext }): ReactNode {
                 }
               />
               <input
-                className="blc-text"
+                className={styles.text}
                 placeholder="URL (任意)"
                 value={resource.url}
                 readOnly={readOnly}
@@ -595,13 +599,13 @@ function Details(props: { block: Block; ctx: CardContext }): ReactNode {
               )}
             </div>
           ))}
-          {block.resources.length === 0 && readOnly && <div className="blc-row blc-muted">未設定</div>}
+          {block.resources.length === 0 && readOnly && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
           {!readOnly && (
-            <button type="button" className="blc-link" onClick={() => emit({ type: "addResource", blockId: block.id })}>
+            <button type="button" className={styles.link} onClick={() => emit({ type: "addResource", blockId: block.id })}>
               道具・資料を追加
             </button>
           )}
-          <div className="blc-label">メモ</div>
+          <div className={styles.label}>メモ</div>
           <textarea placeholder="メモ" value={block.note} readOnly={readOnly} onChange={(e) => update({ note: e.target.value })} />
         </div>
       )}
@@ -628,15 +632,19 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
   ].filter(Boolean);
   return (
     <div
-      className={`blc-card is-parent${ctx.selected.has(block.id) ? " is-selected" : ""}`}
+      className={`${styles.card} ${styles.parent}${ctx.selected.has(block.id) ? ` ${styles.selected}` : ""}`}
+      data-part="card"
+      data-parent=""
+      data-selected={ctx.selected.has(block.id) ? "" : undefined}
       data-node-id={block.id}
       data-block-id={block.id}
       {...drawable}
       {...selectOnClick(ctx, block.id)}
     >
-      <div className="blc-head">
+      <div className={styles.head}>
         <input
-          className="blc-name"
+          className={styles.name}
+          data-part="name"
           placeholder="業務の名前"
           value={block.name}
           readOnly={readOnly}
@@ -646,22 +654,22 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
         <FindingBadge blockId={block.id} ctx={ctx} />
         <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
       </div>
-      <div className="blc-label">誰が</div>
-      <div className="blc-actors">
+      <div className={styles.label}>誰が</div>
+      <div className={styles.actors}>
         {summary.actorIds.map((id) => (
           <ActorAvatar key={id} diagram={diagram} actorId={id} size={24} />
         ))}
-        {summary.actorIds.length === 0 && <span className="blc-muted">未設定</span>}
+        {summary.actorIds.length === 0 && <span className={styles.muted}>未設定</span>}
       </div>
-      <div className="blc-label">成果</div>
+      <div className={styles.label}>成果</div>
       {summary.outgoing.map(({ outcome }: { outcome: Outcome }) => (
-        <div className="blc-row" key={outcome.id} data-anchor-outcome={outcome.id}>
-          <span className="blc-static">{outcome.text || "(未入力の成果)"}</span>
+        <div className={styles.row} key={outcome.id} data-anchor-outcome={outcome.id}>
+          <span className={styles.static}>{outcome.text || "(未入力の成果)"}</span>
           <Handle ctx={ctx} source={{ outcomeId: outcome.id }} after={block.id} />
         </div>
       ))}
-      {summary.outgoing.length === 0 && <div className="blc-row blc-muted">未設定</div>}
-      {totals.length > 0 && <div className="blc-label">{totals.join(" / ")}</div>}
+      {summary.outgoing.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
+      {totals.length > 0 && <div className={styles.label}>{totals.join(" / ")}</div>}
       <Compact title={block.name.trim()}>
         {summary.actorIds.map((id) => (
           <ActorAvatar key={id} diagram={diagram} actorId={id} size={30} />
@@ -675,9 +683,15 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
 export const FrameHead = memo(function FrameHead(props: { block: Block; width: number; ctx: CardContext }): ReactNode {
   const { block, ctx } = props;
   return (
-    <div className={`blc-frame-head${ctx.selected.has(block.id) ? " is-selected" : ""}`} data-node-id={block.id} style={{ width: props.width }} {...drawable} {...selectOnClick(ctx, block.id)}>
+    <div
+      className={`${styles.frameHead}${ctx.selected.has(block.id) ? ` ${styles.selected}` : ""}`}
+      data-part="frame-head"
+      data-selected={ctx.selected.has(block.id) ? "" : undefined}
+      data-node-id={block.id}
+      style={{ width: props.width }} {...drawable} {...selectOnClick(ctx, block.id)}>
       <input
-        className="blc-name"
+        className={styles.name}
+          data-part="name"
         placeholder="業務の名前"
         value={block.name}
         readOnly={ctx.readOnly}

@@ -81,24 +81,13 @@ a { color: var(--accent); }
 .editor-group button:not(:first-child):not(:last-child) { margin-left: -1px; border-radius: 0; }
 .editor-scale { min-width: 76px; justify-content: center; font-variant-numeric: tabular-nums; }
 
-/* Material Symbols のアイコン (renderer の Icon と同じ見た目。図を開いていない画面でも使うので、ここにも書く) */
-.blc-icon { display: inline-block; flex: none; width: 1em; height: 1em; overflow: hidden; vertical-align: middle;
-  font-family: "Material Symbols Outlined"; font-size: 18px; font-weight: normal; font-style: normal; line-height: 1;
-  letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; font-feature-settings: "liga";
-  -webkit-font-smoothing: antialiased; user-select: none; }
-:where(button, a):has(> .blc-icon):not(.blc-root *) { display: inline-flex; align-items: center; gap: 4px; }
+/* アイコン (renderer の Icon)。見た目は renderer が持ち、ここでは図の外での大きさと並びを決める。blc-icon と blc-avatar は renderer が公開している class 名 */
+:where(button, a):has(> .blc-icon):not([data-part="root"] *) { display: inline-flex; align-items: center; gap: 4px; }
 /* 図の中のアイコンの大きさは renderer が決める。ここでは、図の外 (帯、一覧、dialog) だけを決める。 */
 :is(.editor-bar, .list, .dialog, .findings, .banner) .blc-icon { font-size: 18px; }
 .dialog .blc-avatar .blc-icon { font-size: 0.72em; }
 .editor-back { display: inline-flex; align-items: center; gap: 2px; }
 
-/* 登場人物のアイコン (図の外でも ActorAvatar を出すので、見た目をここにも書く) */
-.blc-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; vertical-align: middle;
-  border-radius: 22%; background: color-mix(in srgb, var(--blc-actor) 14%, #fff); color: var(--blc-actor); line-height: 1; }
-.blc-avatar svg { width: 100%; height: 100%; fill: currentColor; }
-.blc-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.blc-avatar .blc-icon { font-size: 0.72em; }
-.blc-avatar-emoji { font-size: 0.66em; line-height: 1; }
 .actor-handle { flex: none; padding: 2px 0; border-color: transparent; background: none; color: var(--muted); cursor: grab; touch-action: none; }
 .actor-handle:hover:not(:disabled) { border-color: transparent; color: var(--ink); }
 .actor-canvas { display: block; width: 100%; }
