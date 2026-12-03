@@ -2,7 +2,7 @@
 import type { Diagram } from "@blocess/core";
 import type { LayoutResult, Point } from "@blocess/layout";
 import { laneNodeId } from "./actor.tsx";
-import { renderGrooves, type GrooveStyle } from "./groove.ts";
+import { renderRelief, type ReliefStyle } from "./relief.ts";
 
 export interface View {
   x: number;
@@ -18,7 +18,7 @@ export interface DragLine {
 /**
  * Neumorphism の色。styles.module.css の --blc-* と合わせる。
  * 光は左上から当たる: 浮き出るもの (ブロック) は左上に明るい影・右下に暗い影、くぼむもの (枠、レーン) はその逆を内側に置く。
- * パスの溝は、shader (groove.ts) が描く。
+ * ブロックの浮き出しとパスの溝は、shader (relief.ts) が描く。枠とレーンのくぼみは、ここで 2D の影として描く。
  */
 const THEME = {
   base: "#e0e5ec",
@@ -183,12 +183,16 @@ function dashed(path: Point[], on: number, off: number): Point[][] {
   return pieces;
 }
 
-/** 溝の見た目。幅は図の座標での値で、拡大率に合わせて画面の pixel に直して渡す。 */
+/** 凹凸の見た目。幅は図の座標での値で、拡大率に合わせて画面の pixel に直して渡す。 */
+/** パスの溝の、幅の半分 */
 const GROOVE_HALF_WIDTH = 3;
-const GROOVE_STYLE: Omit<GrooveStyle, "halfWidth"> = {
-  steepness: 1.3,
+/** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
+const RAISE_WIDTH = 18;
+const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount"> = {
+  grooveSteepness: 1.3,
+  raiseSteepness: 0.24,
   lightColor: [1, 1, 1],
-  // ブロックの暗い影 (THEME.shade) より少し濃い色。細い溝でも見分けられるようにする
+  // 細い溝でも見分けられる濃さの、青みのある灰色
   shadeColor: [0.5, 0.56, 0.66],
   lightGain: 2.2,
   shadeGain: 1.25,
@@ -284,37 +288,24 @@ export function paintDiagram(
     }
   }
 
-  // ブロックの面。パスより先に描く (あとに描くと、影が矢印の先を覆って薄く見せてしまう)。
-  for (const node of layout.nodes) {
+  // 凹凸 (ブロックの浮き出しと、パスの溝)。線や面は塗らず、shader (relief.ts) が影と光だけを描く。
+  // ブロックの面
+  const faces = layout.nodes.flatMap((node) => {
     const el = elements.get(node.id);
     const box = boxes.get(node.id) as Box & { alpha: number };
-    if (!el || node.kind === "frame") continue;
-    ctx.globalAlpha = box.alpha;
-    // ブロックは地から浮き出させる。HTML の box-shadow は要素の外が描かれないので、影はここで描く。
-    const face = { x: box.x, y: box.y, width: el.offsetWidth, height: el.offsetHeight };
-    paintRaised(ctx, pixelScale, face, CARD_RADIUS);
-    // 選択中のブロックは、縁を差し色で光らせる
-    if (el.dataset.selected !== undefined) {
-      ctx.beginPath();
-      ctx.roundRect(face.x, face.y, face.width, face.height, CARD_RADIUS);
-      setShadow(ctx, pixelScale, THEME.accentGlow, 0, 8);
-      ctx.strokeStyle = THEME.accent;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      clearShadow(ctx);
-    }
-  }
-  ctx.globalAlpha = 1;
-
-  // パス。線は描かず、shader (groove.ts) が、地に刻んだ溝の影と光を描く。
-  // 動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
-  ctx.globalAlpha = eased ** 3;
+    if (!el || node.kind === "frame") return [];
+    return [{ x: box.x, y: box.y, width: el.offsetWidth, height: el.offsetHeight, alpha: box.alpha, selected: el.dataset.selected !== undefined }];
+  });
+  // パスの道筋
   const paths = layout.edges.flatMap((edge) => {
     const path = flattenPolyline(edge.points);
     if (path.length < 2) return [];
     return edge.bundled ? dashed(path, 8, 6) : [path];
   });
+  const heads = layout.edges.flatMap((edge) => arrowHead(edge.points) ?? []);
   // 図の座標を、画面の pixel に直して shader に渡す
+  const toPixelX = (x: number): number => x * pixelScale + dpr * view.x;
+  const toPixelY = (y: number): number => y * pixelScale + dpr * view.y;
   const segmentCount = paths.reduce((sum, path) => sum + path.length - 1, 0);
   const segments = new Float32Array(segmentCount * 4);
   let cursor = 0;
@@ -322,30 +313,52 @@ export function paintDiagram(
     for (let i = 1; i < path.length; i++) {
       const from = path[i - 1] as Point;
       const to = path[i] as Point;
-      segments[cursor++] = from.x * pixelScale + dpr * view.x;
-      segments[cursor++] = from.y * pixelScale + dpr * view.y;
-      segments[cursor++] = to.x * pixelScale + dpr * view.x;
-      segments[cursor++] = to.y * pixelScale + dpr * view.y;
+      segments[cursor++] = toPixelX(from.x);
+      segments[cursor++] = toPixelY(from.y);
+      segments[cursor++] = toPixelX(to.x);
+      segments[cursor++] = toPixelY(to.y);
     }
   }
-  // 矢印の先の三角も、同じ shader でくぼみとして描く
-  const heads = layout.edges.flatMap((edge) => arrowHead(edge.points) ?? []);
   const triangles = new Float32Array(heads.length * 2);
   heads.forEach((point, index) => {
-    triangles[index * 2] = point.x * pixelScale + dpr * view.x;
-    triangles[index * 2 + 1] = point.y * pixelScale + dpr * view.y;
+    triangles[index * 2] = toPixelX(point.x);
+    triangles[index * 2 + 1] = toPixelY(point.y);
   });
-  const grooves =
-    segmentCount > 0
-      ? renderGrooves(canvas.width, canvas.height, segments, triangles, { ...GROOVE_STYLE, halfWidth: GROOVE_HALF_WIDTH * pixelScale })
+  const faceBoxes = new Float32Array(faces.length * 6);
+  faces.forEach((face, index) => {
+    faceBoxes.set(
+      [toPixelX(face.x), toPixelY(face.y), face.width * pixelScale, face.height * pixelScale, CARD_RADIUS * pixelScale, face.alpha],
+      index * 6,
+    );
+  });
+  // 動きの途中は、パスを最終の位置に薄く描き、終わりに向けて濃くする
+  const pathAmount = eased ** 3;
+  const relief =
+    segmentCount + faces.length > 0
+      ? renderRelief(
+          canvas.width,
+          canvas.height,
+          { segments, triangles, boxes: faceBoxes },
+          {
+            ...RELIEF_STYLE,
+            halfWidth: GROOVE_HALF_WIDTH * pixelScale,
+            raiseWidth: RAISE_WIDTH * pixelScale,
+            grooveAmount: pathAmount,
+          },
+        )
       : null;
-  if (grooves) {
+  if (relief) {
     ctx.save();
     ctx.resetTransform();
-    ctx.drawImage(grooves, 0, 0);
+    ctx.drawImage(relief, 0, 0);
     ctx.restore();
-  } else if (segmentCount > 0) {
-    // shader が使えない環境では、線と塗りで描く
+  } else {
+    // shader が使えない環境では、2D の影と、線と塗りで描く
+    for (const face of faces) {
+      ctx.globalAlpha = face.alpha;
+      paintRaised(ctx, pixelScale, face, CARD_RADIUS);
+    }
+    ctx.globalAlpha = pathAmount;
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = THEME.edge;
     ctx.fillStyle = THEME.edge;
@@ -362,6 +375,19 @@ export function paintDiagram(
       ctx.fill();
     }
   }
+  // 選択中のブロックは、縁を差し色で光らせる
+  for (const face of faces) {
+    if (!face.selected) continue;
+    ctx.globalAlpha = face.alpha;
+    ctx.beginPath();
+    ctx.roundRect(face.x, face.y, face.width, face.height, CARD_RADIUS);
+    setShadow(ctx, pixelScale, THEME.accentGlow, 0, 8);
+    ctx.strokeStyle = THEME.accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    clearShadow(ctx);
+  }
+  ctx.globalAlpha = 1;
   ctx.setLineDash([]);
   ctx.strokeStyle = THEME.edge;
   ctx.lineWidth = 1.5;
