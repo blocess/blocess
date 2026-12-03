@@ -67,12 +67,12 @@ export const rendererCss = `${iconCss}${actorCss}
 .blc-card input.blc-num { width: 72px; text-align: right; appearance: textfield; }
 .blc-num::-webkit-inner-spin-button, .blc-num::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
-.blc-btn { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid #b9c0cc; border-radius: 50%;
+.blc-btn { flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
   background: #fff; color: #4a6fa5; font: 12px/1 var(--blc-font, system-ui, sans-serif); cursor: pointer; }
 .blc-btn { display: inline-flex; align-items: center; justify-content: center; }
 .blc-btn .blc-icon { font-size: 14px; }
 .blc-btn:hover { background: #e9eff8; }
-.blc-btn.is-quiet { border-color: transparent; color: #8a94a3; background: transparent; }
+.blc-btn.is-quiet { color: #8a94a3; background: transparent; }
 .blc-link { padding: 0; border: 0; background: none; color: #4a6fa5; font: inherit; font-size: 11px; cursor: pointer; }
 /* 右端の + (次のブロック) と左端の + (「いつ」の追加)。ブロックの枠の内側に置く。 */
 .blc-handle { position: absolute; right: -11px; top: 50%; margin-top: -9px; cursor: crosshair; }
