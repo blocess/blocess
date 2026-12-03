@@ -312,7 +312,6 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
       {...selectOnClick(ctx, block.id)}
     >
       <div className="blc-head">
-        <SelectButton blockId={block.id} ctx={ctx} />
         <input
           className="blc-name"
           placeholder="名前 (任意)"
@@ -321,6 +320,7 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
           onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
         />
         <FindingBadge blockId={block.id} ctx={ctx} />
+        <SelectButton blockId={block.id} ctx={ctx} />
         {!readOnly && (
           <>
             <Button quiet icon="account_tree" title="中を開く (分解)" onClick={() => emit({ type: "decompose", blockId: block.id })} />
@@ -641,8 +641,6 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
       {...selectOnClick(ctx, block.id)}
     >
       <div className="blc-head">
-        <SelectButton blockId={block.id} ctx={ctx} />
-        <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
         <input
           className="blc-name"
           placeholder="業務の名前"
@@ -651,6 +649,8 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
           onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
         />
         <FindingBadge blockId={block.id} ctx={ctx} />
+        <SelectButton blockId={block.id} ctx={ctx} />
+        <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
       </div>
       <div className="blc-label">いつ</div>
       {summary.incoming.map(({ trigger }) => (
@@ -689,8 +689,6 @@ export const FrameHead = memo(function FrameHead(props: { block: Block; width: n
   const { block, ctx } = props;
   return (
     <div className={`blc-frame-head${ctx.selected.has(block.id) ? " is-selected" : ""}`} data-node-id={block.id} style={{ width: props.width }} {...drawable} {...selectOnClick(ctx, block.id)}>
-      <SelectButton blockId={block.id} ctx={ctx} />
-      <Button icon="unfold_less" title="閉じる" onClick={() => ctx.toggle(block.id)} />
       <input
         className="blc-name"
         placeholder="業務の名前"
@@ -699,9 +697,11 @@ export const FrameHead = memo(function FrameHead(props: { block: Block; width: n
         onChange={(e) => ctx.emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
       />
       <FindingBadge blockId={block.id} ctx={ctx} />
+      <SelectButton blockId={block.id} ctx={ctx} />
       {!ctx.readOnly && (
         <Button quiet icon="ungroup" title="解除 (親だけを消して子を外に出す)" onClick={() => ctx.emit({ type: "ungroup", blockId: block.id })} />
       )}
+      <Button icon="unfold_less" title="閉じる" onClick={() => ctx.toggle(block.id)} />
     </div>
   );
 }, sameFrameHead);

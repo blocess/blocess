@@ -85,10 +85,11 @@ test("親を閉じると 1 枚のブロックになり、開くと枠になる",
   await openButton.click();
   await expect(page.locator(".blc-card")).toHaveCount(4);
   await expect(page.locator(".blc-frame-head")).toHaveCount(1);
-  // 開閉しても見出し (ボタンと名前) の位置が動かない。続けて同じ場所を押せる
+  // 開閉しても、見出しの名前の位置は動かない
   const closeButton = page.getByRole("button", { name: "閉じる", exact: true });
   const opened = { button: await closeButton.boundingBox(), name: await name.boundingBox() };
-  expect({ x: opened.button?.x, y: opened.button?.y }).toEqual({ x: closed.button?.x, y: closed.button?.y });
+  // 開閉のボタンは右端にあるので、横の位置は枠の幅で変わる。縦の位置は動かない
+  expect(opened.button?.y).toBe(closed.button?.y);
   expect({ x: opened.name?.x, y: opened.name?.y, height: opened.name?.height }).toEqual({
     x: closed.name?.x,
     y: closed.name?.y,
