@@ -127,8 +127,12 @@ function flattenPolyline(points: Point[]): Point[] {
     // 曲がる角度。まっすぐなら丸めない
     const turn = Math.acos(Math.max(-1, Math.min(1, inX * outX + inY * outY)));
     if (turn < 0.01) continue;
-    // 角から円弧の端までの距離。短い辺では、辺の半分までに収める
-    const reach = Math.min(CORNER * Math.tan(turn / 2), inLength / 2, outLength / 2);
+    // 角から円弧の端までの距離。短い辺では、辺の半分までに収める。
+    // 最後の角では、矢印の三角に食い込まないよう、三角の手前までに収める
+    const isLastCorner = i === points.length - 2;
+    const outLimit = isLastCorner ? Math.max(0, outLength - ARROW_LENGTH) : outLength / 2;
+    const reach = Math.min(CORNER * Math.tan(turn / 2), inLength / 2, outLimit);
+    if (reach < 0.01) continue;
     const radius = reach / Math.tan(turn / 2);
     const start = { x: corner.x - inX * reach, y: corner.y - inY * reach };
     const side = Math.sign(inX * outY - inY * outX);

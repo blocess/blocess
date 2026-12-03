@@ -226,6 +226,8 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
           gapY: 40,
           bandGap: 56,
           framePadding: 28,
+          // パスがブロックに入る手前のまっすぐな部分。矢印の三角 (12) と曲がり角の丸み (8) が収まる長さにする
+          edgeMargin: 20,
           ...props.layoutOptions,
         },
       }),
