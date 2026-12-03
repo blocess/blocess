@@ -106,7 +106,7 @@ function paintLanes(ctx: CanvasRenderingContext2D, pixelScale: number, layout: L
 
 /**
  * パスの道筋を、短い線分の並びに直す。曲がり角は半径 CORNER の円弧で丸める。
- * 線は三角の底辺で止める (三角と重ねない)。
+ * 線の終わりは、矢印の三角につなげる。
  */
 function flattenPolyline(points: Point[]): Point[] {
   const first = points[0];
@@ -147,7 +147,9 @@ function flattenPolyline(points: Point[]): Point[] {
   }
   const before = out.at(-1) as Point;
   const baseX = last.x - ARROW_LENGTH;
-  if (before.x <= baseX) out.push({ x: baseX, y: last.y });
+  // 線の溝は、三角の底辺から溝の幅の半分だけ中まで延ばす。
+  // 底辺で止めると、線の溝の終わりと三角の縁の間に浅い場所ができ、つなぎ目に影と光が出てしまう。
+  if (before.x <= baseX) out.push({ x: baseX + GROOVE_HALF_WIDTH, y: last.y });
   return out;
 }
 
