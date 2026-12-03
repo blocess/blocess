@@ -2,6 +2,16 @@
   "name": "@blocess/app",
   "version": "0.1.0",
   "license": "MIT",
+  "description": "blocess (業務フロー可視化ツール) の画面と API。Cloudflare Workers と D1 で動く",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blocess/blocess.git",
+    "directory": "packages/app"
+  },
+  "homepage": "https://github.com/blocess/blocess#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     "./client": "./src/client/index.tsx",

@@ -2,6 +2,16 @@
   "name": "@blocess/core",
   "version": "0.1.0",
   "license": "MIT",
+  "description": "blocess の図のデータと、それを変える操作",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blocess/blocess.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/blocess/blocess#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
