@@ -19,6 +19,12 @@ export const rendererCss = `${iconCss}${actorCss}
 .blc-card.is-parent { background: #f9fafc; }
 
 .blc-head { display: flex; align-items: center; gap: 4px; }
+/* 見出しの名前は入力欄で、文字が枠線と余白の分 (0.25rem) だけ内側から始まる。ほかの行も同じだけ内側に寄せて、文字の頭をそろえる */
+.blc-card > :not(.blc-head, .blc-compact, textarea) { padding-left: 0.25rem; }
+/* 行の先頭にある入力欄は、自分の枠線と余白の分を戻して、文字の頭を同じ位置にする */
+.blc-row > input:first-child, .blc-card .blc-static > input { margin-left: -0.25rem; }
+.blc-row > select:first-child { margin-left: -1px; }
+.blc-card .blc-details textarea { margin-left: -0.25rem; width: calc(100% + 0.25rem); }
 .blc-name { flex: 1; min-width: 0; font-weight: 600; font-size: 13px; }
 .blc-label { margin: 6px 0 1px; font-size: 10px; color: #6b7686; }
 .blc-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: 22px; }
