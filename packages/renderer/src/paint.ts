@@ -2,7 +2,7 @@
 import type { Diagram } from "@blocess/core";
 import type { LayoutResult, Point } from "@blocess/layout";
 import { laneNodeId } from "./actor.tsx";
-import { renderRelief, type ReliefStyle } from "./relief.ts";
+import { FLOATS_PER_SEGMENT, renderRelief, type ReliefStyle } from "./relief.ts";
 
 export interface View {
   x: number;
@@ -153,12 +153,19 @@ function flattenPolyline(points: Point[]): Point[] {
   return out;
 }
 
+/** 道筋のひと続きの部分。start は、パスの始まりからこの部分の先頭までの道のり。 */
+interface Piece {
+  points: Point[];
+  start: number;
+}
+
 /** 束ねた「いつ」へのパスは破線にする: 道筋を、線 (on) とすき間 (off) に切り分ける。 */
-function dashed(path: Point[], on: number, off: number): Point[][] {
-  const pieces: Point[][] = [];
-  let current: Point[] = [path[0] as Point];
+function dashed(path: Point[], on: number, off: number): Piece[] {
+  const pieces: Piece[] = [];
+  let current: Piece = { points: [path[0] as Point], start: 0 };
   let drawing = true;
   let remaining = on;
+  let travelled = 0;
   for (let i = 1; i < path.length; i++) {
     let from = path[i - 1] as Point;
     const to = path[i] as Point;
@@ -166,20 +173,22 @@ function dashed(path: Point[], on: number, off: number): Point[][] {
     while (length > remaining) {
       const t = remaining / length;
       const cut = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      travelled += remaining;
       if (drawing) {
-        current.push(cut);
+        current.points.push(cut);
         pieces.push(current);
       }
-      current = [cut];
+      current = { points: [cut], start: travelled };
       drawing = !drawing;
       length -= remaining;
       remaining = drawing ? on : off;
       from = cut;
     }
     remaining -= length;
-    if (drawing) current.push(to);
+    travelled += length;
+    if (drawing) current.points.push(to);
   }
-  if (drawing && current.length > 1) pieces.push(current);
+  if (drawing && current.points.length > 1) pieces.push(current);
   return pieces;
 }
 
@@ -188,7 +197,9 @@ function dashed(path: Point[], on: number, off: number): Point[][] {
 const GROOVE_HALF_WIDTH = 3;
 /** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
 const RAISE_WIDTH = 18;
-const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount"> = {
+/** パスの始まりで、盛り上がった筋が地まで下る長さ */
+const GROW_LENGTH = 48;
+const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount" | "growLength"> = {
   // 溝とブロックで、斜面の最も急な場所の傾きをそろえる (影と光が同じ濃さになる)。
   // 断面の形が違うので、最も急な傾きは「溝: 1.5 × 値」「ブロック: 2 × 値」になる
   grooveSteepness: 0.32,
@@ -304,23 +315,29 @@ export function paintDiagram(
   const paths = layout.edges.flatMap((edge) => {
     const path = flattenPolyline(edge.points);
     if (path.length < 2) return [];
-    return edge.bundled ? dashed(path, 8, 6) : [path];
+    return edge.bundled ? dashed(path, 8, 6) : [{ points: path, start: 0 }];
   });
   const heads = layout.edges.flatMap((edge) => arrowHead(edge.points) ?? []);
   // 図の座標を、画面の pixel に直して shader に渡す
   const toPixelX = (x: number): number => x * pixelScale + dpr * view.x;
   const toPixelY = (y: number): number => y * pixelScale + dpr * view.y;
-  const segmentCount = paths.reduce((sum, path) => sum + path.length - 1, 0);
-  const segments = new Float32Array(segmentCount * 4);
+  const segmentCount = paths.reduce((sum, piece) => sum + piece.points.length - 1, 0);
+  const segments = new Float32Array(segmentCount * FLOATS_PER_SEGMENT);
   let cursor = 0;
-  for (const path of paths) {
-    for (let i = 1; i < path.length; i++) {
-      const from = path[i - 1] as Point;
-      const to = path[i] as Point;
+  for (const piece of paths) {
+    let travelled = piece.start;
+    for (let i = 1; i < piece.points.length; i++) {
+      const from = piece.points[i - 1] as Point;
+      const to = piece.points[i] as Point;
+      const next = travelled + Math.hypot(to.x - from.x, to.y - from.y);
       segments[cursor++] = toPixelX(from.x);
       segments[cursor++] = toPixelY(from.y);
       segments[cursor++] = toPixelX(to.x);
       segments[cursor++] = toPixelY(to.y);
+      // パスの始まりからの道のり (ブロックから出てすぐの部分を、溝ではなく盛り上がった筋にするために使う)
+      segments[cursor++] = travelled * pixelScale;
+      segments[cursor++] = next * pixelScale;
+      travelled = next;
     }
   }
   const triangles = new Float32Array(heads.length * 2);
@@ -348,6 +365,7 @@ export function paintDiagram(
             halfWidth: GROOVE_HALF_WIDTH * pixelScale,
             raiseWidth: RAISE_WIDTH * pixelScale,
             grooveAmount: pathAmount,
+            growLength: GROW_LENGTH * pixelScale,
           },
         )
       : null;
@@ -366,9 +384,9 @@ export function paintDiagram(
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = THEME.edge;
     ctx.fillStyle = THEME.edge;
-    for (const path of paths) {
+    for (const piece of paths) {
       ctx.beginPath();
-      path.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
+      piece.points.forEach((point, index) => (index === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
       ctx.stroke();
     }
     for (let i = 0; i < heads.length; i += 3) {
