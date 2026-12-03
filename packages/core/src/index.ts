@@ -7,3 +7,5 @@ export * from "./derive.ts";
 export * from "./validate.ts";
 export * from "./serialize.ts";
 export * from "./actor-style.ts";
+export * from "./commands.ts";
+export * from "./describe.ts";
