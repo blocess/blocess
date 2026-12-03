@@ -6,8 +6,10 @@ import { Hono, type Context } from "hono";
 import type { D1Database } from "@cloudflare/workers-types";
 import {
   CoreError,
+  applyCommands,
   createDiagram,
   createRandomIdGenerator,
+  describeDiagram,
   duplicateDiagram,
   parseDiagram,
   type Diagram,
@@ -27,6 +29,8 @@ export interface AppDeps {
 export const AUTO_SNAPSHOT_INTERVAL_MS = 10 * 60 * 1000;
 /** 図 1 つあたりに残す自動の控えの数 */
 export const AUTO_SNAPSHOT_KEEP = 50;
+/** 命令での編集が、ほかの保存とぶつかったときにやり直す回数 */
+const COMMAND_ATTEMPTS = 3;
 /** request の本文の上限 (D1 の 1 行の上限 2 MB より小さくする) */
 const MAX_BODY_LENGTH = 1_500_000;
 
@@ -198,6 +202,40 @@ export function createApp(deps: AppDeps = {}) {
     const diagram = parseDiagram(body.diagram);
     if (diagram.id !== id) throw new HttpError(400, "invalid-format", "図の ID が一致しません");
     return c.json(await writeDiagram(c, await findDiagram(c, id), body.baseVersion, diagram, false));
+  });
+
+  /** いまの version だけを返す。開いている画面が、ほかからの更新に気づくために使う。 */
+  app.get("/api/diagrams/:id/version", async (c) => {
+    const row = await c.env.DB.prepare("SELECT version FROM diagrams WHERE id = ?")
+      .bind(c.req.param("id"))
+      .first<{ version: number }>();
+    if (!row) throw new HttpError(404, "not-found", "図が見つかりません");
+    return c.json({ version: row.version });
+  });
+
+  /** 図の要約。入れ子を木にし、未入力の欄を省いた形 (AI Agent などが読む用)。 */
+  app.get("/api/diagrams/:id/outline", async (c) => {
+    const row = await findDiagram(c, c.req.param("id"));
+    return c.json({ outline: describeDiagram(readStored(row.data)), version: row.version, updatedAt: row.updated_at });
+  });
+
+  /**
+   * 編集の命令を当てる。読む・当てる・書くを server の中で行うので、呼ぶ側は version を持たなくてよい。
+   * ほかの保存とぶつかったら、最新の内容に当て直す。
+   */
+  app.post("/api/diagrams/:id/commands", async (c) => {
+    const id = c.req.param("id");
+    const body = await readJson(c);
+    for (let attempt = 1; ; attempt++) {
+      const row = await findDiagram(c, id);
+      const applied = applyCommands(parseDiagram(row.data), ids, body.commands);
+      try {
+        const saved = await writeDiagram(c, row, row.version, applied.diagram, false);
+        return c.json({ ...saved, results: applied.results });
+      } catch (error) {
+        if (!(error instanceof HttpError && error.status === 409) || attempt >= COMMAND_ATTEMPTS) throw error;
+      }
+    }
   });
 
   app.delete("/api/diagrams/:id", async (c) => {

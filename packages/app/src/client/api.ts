@@ -53,6 +53,7 @@ export const api = {
   create: (name: string) => call<LoadedDiagram>("POST", "/api/diagrams", { name }),
   importDiagram: (diagram: unknown) => call<LoadedDiagram>("POST", "/api/diagrams", { diagram }),
   load: (id: string) => call<LoadedDiagram>("GET", path(id)),
+  version: (id: string) => call<{ version: number }>("GET", `${path(id)}/version`),
   save: (diagram: Diagram, baseVersion: number) =>
     call<{ version: number; updatedAt: string }>("PUT", path(diagram.id), { diagram, baseVersion }),
   remove: (id: string) => call<{ ok: true }>("DELETE", path(id)),

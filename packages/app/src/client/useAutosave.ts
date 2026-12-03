@@ -14,6 +14,8 @@ const RETRY_DELAY_MS = 5000;
 export interface Autosave {
   status: SaveStatus;
   version(): number;
+  /** 未保存の変更も、保存中の処理も無いか。true なら、server の内容に置き換えても何も失わない。 */
+  clean(): boolean;
   /** 図が変わったことを伝える */
   changed(diagram: Diagram): void;
   /** 待たずに保存し、終わるまで待つ。未保存の変更が残ったら false。 */
@@ -101,5 +103,7 @@ export function useAutosave(initial: Diagram, initialVersion: number, enabled: b
     };
   }, [enabled]);
 
-  return { status, version: useCallback(() => version.current, []), changed, flush, reset };
+  const clean = useCallback(() => latest.current === saved.current && running.current === null && !stopped.current, []);
+
+  return { status, version: useCallback(() => version.current, []), clean, changed, flush, reset };
 }

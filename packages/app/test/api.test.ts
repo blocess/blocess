@@ -92,6 +92,71 @@ describe("図の保存", () => {
   });
 });
 
+describe("命令での編集", () => {
+  const commands = (id: string, list: unknown) => h.call("POST", `/api/diagrams/${id}/commands`, { commands: list });
+
+  test("命令を当てると version が進み、作ったものの ID が返る", async () => {
+    const { diagram } = await create();
+    const first = diagram.rootIds[0] as Id;
+    const response = await commands(diagram.id, [
+      { type: "update_block", blockId: first, name: "雛形の準備", actor: "経理チーム" },
+      { type: "add_block", afterBlockId: first, outcomeText: "雛形を共有する", name: "入力と提出", as: "submit" },
+      { type: "add_outcome", blockId: "$submit", text: "請求書を送る", recipient: "取引先" },
+    ]);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { version: number; results: Record<string, string>[] };
+    expect(body.version).toBe(2);
+    expect(body.results).toHaveLength(3);
+    const loaded = (await (await h.call("GET", `/api/diagrams/${diagram.id}`)).json()) as Saved;
+    expect(loaded.version).toBe(2);
+    expect(loaded.diagram.blocks[body.results[1]?.blockId as Id]?.name).toBe("入力と提出");
+  });
+
+  test("version を渡さなくても、画面での保存のあとの内容に当たる", async () => {
+    const { diagram } = await create();
+    await h.call("PUT", `/api/diagrams/${diagram.id}`, { diagram: edit(diagram, "雛形を用意する"), baseVersion: 1 });
+    const response = await commands(diagram.id, [{ type: "update_block", blockId: diagram.rootIds[0], name: "準備" }]);
+    expect(((await response.json()) as { version: number }).version).toBe(3);
+    const loaded = (await (await h.call("GET", `/api/diagrams/${diagram.id}`)).json()) as Saved;
+    expect(loaded.diagram.blocks[diagram.rootIds[0] as Id]).toMatchObject({ name: "準備", what: "雛形を用意する" });
+  });
+
+  test("失敗する命令が 1 つでもあれば 400 になり、図は変わらない", async () => {
+    const { diagram } = await create();
+    const response = await commands(diagram.id, [
+      { type: "update_block", blockId: diagram.rootIds[0], name: "準備" },
+      { type: "remove_block", blockId: "missing" },
+    ]);
+    expect(response.status).toBe(400);
+    expect((await response.json()) as { error: string; message: string }).toMatchObject({
+      error: "block-not-found",
+      message: expect.stringMatching(/^命令 2/),
+    });
+    expect((await commands(diagram.id, "x")).status).toBe(400);
+    const loaded = (await (await h.call("GET", `/api/diagrams/${diagram.id}`)).json()) as Saved;
+    expect(loaded.version).toBe(1);
+    expect(loaded.diagram.blocks[diagram.rootIds[0] as Id]?.name).toBe("");
+  });
+
+  test("要約は、入れ子の木と確認したい点を返す", async () => {
+    const { diagram } = await create();
+    await commands(diagram.id, [{ type: "update_block", blockId: diagram.rootIds[0], name: "準備", actor: "経理チーム" }]);
+    const response = await h.call("GET", `/api/diagrams/${diagram.id}/outline`);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { outline: { blocks: unknown[]; actors: unknown[]; findings: { kind: string }[] }; version: number };
+    expect(body.version).toBe(2);
+    expect(body.outline.blocks).toEqual([{ id: diagram.rootIds[0], name: "準備", actor: { id: expect.any(String), name: "経理チーム" } }]);
+    expect(body.outline.findings.map((finding) => finding.kind)).toContain("no-trigger");
+    expect((await h.call("GET", "/api/diagrams/missing/outline")).status).toBe(404);
+  });
+
+  test("編集者でない人は、命令を送れない", async () => {
+    const { diagram } = await create();
+    h.env.EDITOR_EMAILS = "";
+    expect((await commands(diagram.id, [{ type: "rename_diagram", name: "x" }])).status).toBe(403);
+  });
+});
+
 describe("以前の形で保存された図", () => {
   test("登場人物にアイコンと色がない図も、いまの形に直して返す", async () => {
     const { diagram } = await create();
