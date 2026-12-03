@@ -269,3 +269,36 @@ test("メニューのズームイン・ズームアウト・ズームリセッ�
   await page.keyboard.type("拡大したまま入力");
   await expect(page.getByPlaceholder("何を").first()).toHaveValue("拡大したまま入力");
 });
+
+test("ほかから命令で編集されると、開いている画面が読み直さずに追いつく", async ({ page }) => {
+  await createDiagram(page, uniqueName("外からの編集"));
+  await expect(page.locator(".blc-card")).toHaveCount(1);
+  const id = decodeURIComponent(new URL(page.url()).hash.replace("#/d/", ""));
+  const { diagram } = (await (await page.request.get(`/api/diagrams/${id}`)).json()) as { diagram: { rootIds: string[] } };
+  const first = diagram.rootIds[0];
+
+  // AI Agent (MCP server) が送るのと同じ request
+  const response = await page.request.post(`/api/diagrams/${id}/commands`, {
+    data: {
+      commands: [
+        { type: "update_block", blockId: first, name: "雛形の準備", actor: "経理チーム" },
+        { type: "add_block", afterBlockId: first, outcomeText: "雛形を共有する", name: "入力と提出" },
+      ],
+    },
+  });
+  expect(response.status()).toBe(200);
+
+  await expect(page.locator(".blc-card")).toHaveCount(2);
+  await expect(page.locator('.blc-card input.blc-name[value="入力と提出"]')).toHaveCount(1);
+  await expect(status(page)).toHaveText("保存済み");
+
+  // 取り込んだあとも、この画面から続けて編集して保存できる (version が追いついている)
+  const what = page.getByPlaceholder("何を").first();
+  await what.click();
+  await page.keyboard.type("雛形を用意する");
+  await expect(status(page)).toHaveText("保存済み");
+  const { outline } = (await (await page.request.get(`/api/diagrams/${id}/outline`)).json()) as {
+    outline: { blocks: { name?: string; what?: string }[] };
+  };
+  expect(outline.blocks[0]).toMatchObject({ name: "雛形の準備", what: "雛形を用意する" });
+});

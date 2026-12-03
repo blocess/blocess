@@ -20,6 +20,9 @@ import { useAutosave, type SaveStatus } from "./useAutosave.ts";
 
 const ids = createRandomIdGenerator();
 
+/** ほかからの更新を確かめる間隔 */
+const REMOTE_CHECK_INTERVAL_MS = 2000;
+
 const STATUS_TEXT: Record<SaveStatus, string> = {
   saved: "保存済み",
   dirty: "未保存の変更があります",
@@ -157,6 +160,36 @@ function LoadedEditor({ initial, me }: { initial: LoadedDiagram; me: Me }) {
   );
 
   const reload = () => api.load(id).then(adopt, (e: Error) => setMessage(e.message));
+
+  // ほかの画面や AI Agent による更新を取り込む。この画面に未保存の変更があるあいだは取り込まない
+  // (その場合は、次の保存が競合になり、これまでどおり読み直すかを選べる)。
+  const adoptLatest = useRef(adopt);
+  adoptLatest.current = adopt;
+  const { clean, version: savedVersion } = autosave;
+  useEffect(() => {
+    let stopped = false;
+    let busy = false;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible" || !clean()) return;
+      busy = true;
+      try {
+        const { version } = await api.version(id);
+        if (stopped || version <= savedVersion() || !clean()) return;
+        const next = await api.load(id);
+        // 読んでいるあいだに、この画面で編集が始まっていたら捨てる
+        if (!stopped && clean() && next.version > savedVersion()) adoptLatest.current(next);
+      } catch {
+        // 通信の失敗は、次の回で確かめ直す
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = setInterval(() => void check(), REMOTE_CHECK_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [id, clean, savedVersion]);
 
   const exportJson = () => {
     const url = URL.createObjectURL(new Blob([serializeDiagram(current.current)], { type: "application/json" }));

@@ -11,11 +11,14 @@ export interface AuthEnv {
   ACCESS_AUD?: string;
   /** 編集できる人の email。複数ならカンマ区切り。 */
   EDITOR_EMAILS?: string;
+  /** 編集できる service token の Client ID (CF-Access-Client-Id)。複数ならカンマ区切り。 */
+  EDITOR_SERVICE_TOKENS?: string;
   /** 手元で動かすときの利用者。ACCESS_TEAM_DOMAIN が空で、localhost のときだけ使う。 */
   DEV_USER_EMAIL?: string;
 }
 
 export interface User {
+  /** 人なら email、service token なら Client ID */
   email: string;
   canEdit: boolean;
 }
@@ -36,13 +39,24 @@ export const remoteKeyResolver: KeyResolver = (teamDomain) => {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-function toUser(email: string, env: AuthEnv): User {
-  const normalized = email.trim().toLowerCase();
-  const editors = (env.EDITOR_EMAILS ?? "")
+const list = (value: string | undefined): string[] =>
+  (value ?? "")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter((entry) => entry !== "");
-  return { email: normalized, canEdit: editors.includes(normalized) };
+
+function toUser(email: string, env: AuthEnv): User {
+  const normalized = email.trim().toLowerCase();
+  return { email: normalized, canEdit: list(env.EDITOR_EMAILS).includes(normalized) };
+}
+
+/**
+ * service token (人ではなく program) の利用者。JWT に email は無く、common_name に Client ID が入る。
+ * Access の policy を通っていれば読める。編集できるのは EDITOR_SERVICE_TOKENS にある Client ID だけ。
+ */
+function toServiceUser(clientId: string, env: AuthEnv): User {
+  const normalized = clientId.trim().toLowerCase();
+  return { email: normalized, canEdit: list(env.EDITOR_SERVICE_TOKENS).includes(normalized) };
 }
 
 export async function authenticate(request: Request, env: AuthEnv, resolveKey: KeyResolver): Promise<User | null> {
@@ -62,8 +76,10 @@ export async function authenticate(request: Request, env: AuthEnv, resolveKey: K
       algorithms: ["RS256"],
     });
     const email = payload.email;
-    if (typeof email !== "string" || email.trim() === "") return null;
-    return toUser(email, env);
+    if (typeof email === "string" && email.trim() !== "") return toUser(email, env);
+    const clientId = payload.common_name;
+    if (typeof clientId === "string" && clientId.trim() !== "") return toServiceUser(clientId, env);
+    return null;
   } catch {
     return null;
   }

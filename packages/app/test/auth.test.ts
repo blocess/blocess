@@ -55,6 +55,17 @@ describe("Cloudflare Access の JWT", () => {
     expect(await run(await sign({ sub: "service-token" }))).toBeNull();
   });
 
+  test("service token は Client ID で見分け、EDITOR_SERVICE_TOKENS にあるものだけが編集できる", async () => {
+    const tokens = { EDITOR_SERVICE_TOKENS: "Agent.access, other.access" };
+    expect(await run(await sign({ common_name: "agent.access", sub: "" }), tokens)).toEqual({ email: "agent.access", canEdit: true });
+    expect(await run(await sign({ common_name: "reader.access", sub: "" }), tokens)).toEqual({ email: "reader.access", canEdit: false });
+    // 設定が無ければ、どの service token も読むだけ
+    expect(await run(await sign({ common_name: "agent.access", sub: "" }))).toEqual({ email: "agent.access", canEdit: false });
+    // 編集者の email と同じ文字の Client ID でも、編集者にはならない
+    expect(await run(await sign({ common_name: "editor@example.com", sub: "" }))).toEqual({ email: "editor@example.com", canEdit: false });
+    expect(await run(await signWithOtherKey({ common_name: "agent.access" }), tokens)).toBeNull();
+  });
+
   test("AUD が設定されていなければ、誰も通さない", async () => {
     expect(await run(await sign({ email: "editor@example.com" }), { ACCESS_AUD: "" })).toBeNull();
   });
