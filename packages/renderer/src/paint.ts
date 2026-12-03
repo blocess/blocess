@@ -198,6 +198,8 @@ const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount
   shadeColor: [0.5, 0.56, 0.66],
   lightGain: 2.2,
   shadeGain: 1.25,
+  // ブロックの右と下に落ちる影の中では、溝をはっきり暗くする (ブロックから出る線の根元が濃くなる)
+  castGain: 3,
 };
 
 /** 矢印の先の三角の 3 点 (到着側は必ず左から右へ入る)。 */
