@@ -7,13 +7,13 @@
   overflow: hidden;
   vertical-align: middle;
   border-radius: 22%;
-  background: color-mix(in srgb, var(--blc-actor) 14%, #fff);
+  background: color-mix(in srgb, var(--blc-actor) 14%, var(--blc-avatar-base, #fff));
   color: var(--blc-actor);
   line-height: 1;
 }
 
 .avatar.empty {
-  background: #eef0f4;
+  background: var(--blc-avatar-base, #eef0f4);
 }
 
 .avatar svg {

@@ -1,11 +1,24 @@
 /* 図 (DiagramCanvas) とブロックの見た目。class 名は CSS Modules が file ごとに閉じる。 */
+/*
+ * Neumorphism の色。光は左上から当たる: 左上に明るい影、右下に暗い影を置く。
+ * 図の地とブロックは同じ色 (--blc-base) で、境界は線ではなく影で表す。純白と真っ黒は使わない。
+ * ブロックと枠の影は、要素の外にはみ出す分が canvas に描かれないので、paint.ts が canvas に直接描く (色は paint.ts の THEME と合わせる)。
+ */
 .root {
+  --blc-base: #e0e5ec;
+  --blc-light: rgba(255, 255, 255, 0.75);
+  --blc-shade: rgba(163, 177, 198, 0.65);
+  --blc-ink: #2b3442;
+  --blc-ink-soft: #566176;
+  --blc-ink-faint: #7b8698;
+  --blc-accent: #2f5fd0;
+  --blc-avatar-base: #eef1f6;
   font-family: var(--blc-font, system-ui, sans-serif);
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #d9d9d9;
+  background: var(--blc-base);
 }
 
 .canvas {
@@ -29,14 +42,14 @@
 .unsupported {
   padding: 24px;
   font: 14px/1.6 var(--blc-font, system-ui, sans-serif);
-  color: #33415c;
+  color: var(--blc-ink);
 }
 
 .card,
 .frameHead {
   box-sizing: border-box;
   font: 12px/1.5 var(--blc-font, system-ui, sans-serif);
-  color: #1f2733;
+  color: var(--blc-ink);
 }
 
 .card *,
@@ -75,7 +88,7 @@
     / 0.25rem 1fr;
   width: var(--blc-card-width);
   padding: 8px;
-  background: #fff;
+  background: var(--blc-base);
   border-radius: 8px;
 }
 
@@ -92,7 +105,6 @@
     '. .' 1px
     '. outcomes' max-content
     / 0.25rem 1fr;
-  background: #f9fafc;
 }
 
 .card.parent.withTotals {
@@ -198,7 +210,7 @@
 
 .label {
   font-size: 10px;
-  color: #6b7686;
+  color: var(--blc-ink-soft);
 }
 
 .row {
@@ -221,7 +233,7 @@
 }
 
 .muted {
-  color: #8a94a3;
+  color: var(--blc-ink-faint);
 }
 
 .card input,
@@ -240,14 +252,16 @@
 .card input:hover,
 .card textarea:hover,
 .frameHead input:hover {
-  border-color: #d5dae2;
+  border-color: var(--blc-shade);
 }
 
 .card input:focus,
 .card textarea:focus,
 .frameHead input:focus {
-  border-color: #4a6fa5;
-  background: #fff;
+  /* 入力中の欄は、くぼませる */
+  border-color: transparent;
+  background: transparent;
+  box-shadow: inset 2px 2px 4px var(--blc-shade), inset -2px -2px 4px var(--blc-light);
   outline: none;
 }
 
@@ -265,8 +279,8 @@
 }
 
 .card.selected {
-  outline: 2px solid #2f5fd0;
-  outline-offset: 1px;
+  /* 選択中の光は、paint.ts が canvas に描く */
+  outline: none;
 }
 
 .frameHead.selected {
@@ -275,7 +289,7 @@
 }
 
 .select.on {
-  color: #2f5fd0;
+  color: var(--blc-accent);
 }
 
 .finding {
@@ -287,7 +301,7 @@
   text-align: center;
   font-size: 10px;
   line-height: 16px;
-  color: #fff;
+  color: #f4f6fa;
   cursor: help;
 }
 
@@ -296,7 +310,7 @@
 }
 
 .finding.hint {
-  background: #6b7686;
+  background: var(--blc-ink-soft);
 }
 
 .card input.pick {
@@ -330,27 +344,27 @@
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background: #fff;
-  border: 1px solid #b9c0cc;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgb(31 39 51 / 0.15);
+  background: var(--blc-base);
+  border-radius: 12px;
+  box-shadow: -5px -5px 10px var(--blc-light), 5px 5px 10px var(--blc-shade);
   font: 12px/1.5 var(--blc-font, system-ui, sans-serif);
-  color: #1f2733;
+  color: var(--blc-ink);
 }
 
 .toolbar button {
   padding: 2px 10px;
-  border: 1px solid #b9c0cc;
-  border-radius: 6px;
-  background: #fff;
+  border: 0;
+  border-radius: 8px;
+  background: var(--blc-base);
+  color: var(--blc-ink);
+  box-shadow: -2px -2px 5px var(--blc-light), 2px 2px 5px var(--blc-shade);
   font: inherit;
   cursor: pointer;
 }
 
 .toolbar button.primary {
-  background: #2f5fd0;
-  border-color: #2f5fd0;
-  color: #fff;
+  color: var(--blc-accent);
+  font-weight: 600;
 }
 
 .compact {
@@ -389,7 +403,7 @@
   overflow: hidden;
   font-size: 18px;
   line-height: 1.3;
-  color: #6b7686;
+  color: var(--blc-ink-soft);
   white-space: nowrap;
 }
 
@@ -414,12 +428,13 @@
 .detailsToggle {
   display: block;
   text-align: left;
-  color: #6b7686;
+  color: var(--blc-ink-soft);
 }
 
 .details {
   padding-top: 2px;
-  border-top: 1px dashed #d5dae2;
+  border-top: 1px solid var(--blc-shade);
+  box-shadow: inset 0 1px 0 var(--blc-light);
 }
 
 /* 詳細の中は項目の数が決まらないので、見出しの上下の空きは見出し自身の padding で取る */
@@ -431,7 +446,7 @@
   flex: none;
   width: 52px;
   font-size: 10px;
-  color: #6b7686;
+  color: var(--blc-ink-soft);
 }
 
 .card input.num {
@@ -456,8 +471,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #4a6fa5;
+  background: transparent;
+  color: var(--blc-ink-soft);
   font: 12px/1 var(--blc-font, system-ui, sans-serif);
   cursor: pointer;
 }
@@ -467,11 +482,12 @@
 }
 
 .btn:hover {
-  background: #e9eff8;
+  /* pointer を載せたボタンは、くぼませる */
+  box-shadow: inset 1px 1px 3px var(--blc-shade), inset -1px -1px 3px var(--blc-light);
 }
 
 .btn.quiet {
-  color: #8a94a3;
+  color: var(--blc-ink-faint);
   background: transparent;
 }
 
@@ -486,10 +502,14 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #4a6fa5;
+  color: var(--blc-ink-soft);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
+}
+
+.link:hover {
+  color: var(--blc-accent);
 }
 
 /* 右端の + (次のブロック) と左端の + (「いつ」の追加)。ブロックの枠の内側に置く。 */
@@ -502,7 +522,7 @@
 }
 
 .row:has(> .handle) {
-  padding-right: 9px;
+  padding-right: 15px;
 }
 
 .addTrigger {
@@ -526,7 +546,7 @@
   gap: 8px;
   padding: 0 8px 0 0;
   font: 13px/1.4 var(--blc-font, system-ui, sans-serif);
-  color: #33415c;
+  color: var(--blc-ink);
 }
 
 .laneText {
@@ -542,7 +562,7 @@
 
 .laneText small {
   font-size: 11px;
-  color: #6b7686;
+  color: var(--blc-ink-soft);
 }
 
 .frameHead {
