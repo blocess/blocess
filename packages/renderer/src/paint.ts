@@ -22,6 +22,8 @@ const COLORS = {
   labelBackground: "#d9d9d9",
 };
 const CORNER = 8;
+/** 矢印の三角の長さ */
+const ARROW_LENGTH = 8;
 
 /** レーン (登場人物ごとの行) の地。見出しは HTML で作り、ブロックと同じように描く。 */
 function paintLanes(ctx: CanvasRenderingContext2D, layout: LayoutResult, elements: Map<string, HTMLElement>): void {
@@ -52,13 +54,16 @@ function strokePolyline(ctx: CanvasRenderingContext2D, points: Point[]): void {
     const next = points[i + 1] as Point;
     ctx.arcTo(corner.x, corner.y, next.x, next.y, CORNER);
   }
-  ctx.lineTo(last.x, last.y);
+  // 線は三角の底辺で止める。半透明の色なので、三角と重ねるとそこだけ濃く見える
+  const before = points.at(-2) ?? first;
+  const baseX = last.x - ARROW_LENGTH;
+  if (before.x <= baseX) ctx.lineTo(baseX, last.y);
   ctx.stroke();
   // 矢印 (到着側は必ず左から右へ入る)
   ctx.beginPath();
   ctx.moveTo(last.x, last.y);
-  ctx.lineTo(last.x - 8, last.y - 4.5);
-  ctx.lineTo(last.x - 8, last.y + 4.5);
+  ctx.lineTo(baseX, last.y - 4.5);
+  ctx.lineTo(baseX, last.y + 4.5);
   ctx.closePath();
   ctx.fill();
 }
