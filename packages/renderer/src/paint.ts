@@ -16,7 +16,7 @@ export interface DragLine {
 
 /**
  * Neumorphism の色。styles.module.css の --blc-* と合わせる。
- * 光は左上から当たる: 浮き出るもの (ブロック) は左上に明るい影・右下に暗い影、くぼむもの (枠、レーン、パス) はその逆を内側に置く。
+ * 光は左上から当たる: 浮き出るもの (ブロック) は左上に明るい影・右下に暗い影、くぼむもの (枠、レーン) はその逆を内側に置く。
  */
 const THEME = {
   base: "#e0e5ec",
@@ -24,23 +24,12 @@ const THEME = {
   shade: "rgba(163, 177, 198, 0.65)",
   /** 枠のくぼみの内側。地よりわずかに暗くして、入れ子の深さが分かるようにする */
   well: "rgba(163, 177, 198, 0.12)",
-  /** パスと矢印。影でぼやけた枠の中でも行き先を追えるよう、はっきりした濃い色にする */
-  edge: "#3a4454",
+  /** パスと矢印。影でぼやけた枠の中でも行き先を追えるよう、影も光も付けない濃い色にする */
+  edge: "rgba(0, 0, 0, 0.75)",
   accent: "#2f5fd0",
   accentGlow: "rgba(47, 95, 208, 0.45)",
 };
 const CORNER = 8;
-/** パスの溝の幅 */
-const GROOVE_WIDTH = 4;
-/** 溝の重ね方。左上にずらした暗い線と右下にずらした明るい線が縁になり、その上に底を重ねる。 */
-const GROOVE = [
-  { offset: -1, width: GROOVE_WIDTH, color: "rgba(120, 136, 160, 0.9)" },
-  { offset: 1, width: GROOVE_WIDTH, color: "rgba(255, 255, 255, 0.95)" },
-  { offset: 0, width: GROOVE_WIDTH, color: "#c3ccd9" },
-  // 底の左上寄りを暗く、右下寄りを明るくして、深さを出す
-  { offset: -0.75, width: GROOVE_WIDTH - 2.5, color: "rgba(120, 136, 160, 0.45)" },
-  { offset: 0.75, width: GROOVE_WIDTH - 2.5, color: "rgba(224, 229, 236, 0.9)" },
-] as const;
 /** ブロックの角の丸み (styles.module.css の .card と合わせる) */
 const CARD_RADIUS = 8;
 const FRAME_RADIUS = 12;
@@ -245,23 +234,15 @@ export function paintDiagram(
   }
   ctx.globalAlpha = 1;
 
-  // パス。地に刻んだ溝として描く: 溝の左上の縁に暗い影、右下の縁に明るい光を置き、底を地より暗くする。
-  // 線はすべて同じ重ね方で縁 → 底の順に描くので、交差でも溝がつながる。
+  // パス。影も光も付けず、1 本の線で描く (溝にすると行き先が追いにくかった)。
   // 動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
   ctx.globalAlpha = eased ** 3;
-  ctx.lineCap = "butt";
-  ctx.lineJoin = "round";
-  for (const pass of GROOVE) {
-    ctx.save();
-    ctx.translate(pass.offset, pass.offset);
-    ctx.lineWidth = pass.width;
-    ctx.strokeStyle = pass.color;
-    for (const edge of layout.edges) {
-      ctx.setLineDash(edge.bundled ? [8, 5] : []);
-      tracePolyline(ctx, edge.points);
-      ctx.stroke();
-    }
-    ctx.restore();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = THEME.edge;
+  for (const edge of layout.edges) {
+    ctx.setLineDash(edge.bundled ? [6, 3] : []);
+    tracePolyline(ctx, edge.points);
+    ctx.stroke();
   }
   ctx.setLineDash([]);
   ctx.fillStyle = THEME.edge;
