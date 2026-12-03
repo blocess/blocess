@@ -3,8 +3,10 @@
  *
  * 線や面は塗らない。高さの地図を作り、その傾きに左上からの光を当てて、影と光だけを出す。
  *
- * 1. 高さ: texture の 2 つの channel に、くぼみの深さ (R) と浮き出しの高さ (G) を描く。
+ * 1. 高さ: texture の channel に、くぼみの深さ (R)、ブロックの浮き出しの高さ (G)、パスの始まりの筋の高さ (B) を描く。
  *    - 線分: 線分からの距離で決まる深さ (中心で 1、縁で 0)。
+ *      ただし、パスの始まり (ブロックから出てすぐ) は、溝ではなく盛り上がった筋にする (B)。
+ *      筋は道筋に沿って緩やかに低くなり、入れ替わりに溝が深くなる (線が、浮き出たブロックの側面から生えて、地の下へ下っていく)。
  *    - 矢印の先の三角: 縁から内側へ深くなるくぼみ。
  *    - ブロック: 角を丸めた四角の内側が高さ 1 の台で、縁から外へなだらかに下る。
  *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、なめらかにつながる。
@@ -47,6 +49,8 @@ uniform float uHalfWidth;
 uniform float uRaiseWidth;
 /** 溝の濃さ (0〜1)。配置が動いている途中は、溝を浅くして薄く見せる */
 uniform float uGrooveAmount;
+/** パスの始まりで、盛り上がった筋が地まで下る長さ */
+uniform float uGrowLength;
 out vec4 outColor;
 
 /** 角を丸めた四角の縁までの、符号付きの距離 (内側が負) */
@@ -83,9 +87,17 @@ float toTriangle(vec2 p, vec2 a, vec2 b, vec2 c) {
 
 void main() {
   if (vKind < 0.5) {
-    // 線: 溝の断面は、縁と底でなだらかになる U 字
-    float depth = 1.0 - smoothstep(0.0, 1.0, toSegment(vPosition, vFirst, vSecond) / uHalfWidth);
-    outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
+    // 線。vThird は、パスの始まりから線分の両端までの道のり
+    vec2 along = vSecond - vFirst;
+    float t = clamp(dot(vPosition - vFirst, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
+    float distance = length(vPosition - (vFirst + along * t));
+    float travelled = mix(vThird.x, vThird.y, t);
+    // 溝の断面は、縁と底でなだらかになる U 字。パスの始まりでは浅く、進むにつれて本来の深さになる
+    float carved = smoothstep(uGrowLength * 0.35, uGrowLength, travelled);
+    float depth = (1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth)) * carved;
+    // パスの始まりは、溝と同じ幅の、盛り上がった筋。ブロックから離れるにつれて低くなる
+    float ridge = (1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth)) * (1.0 - smoothstep(0.0, uGrowLength, travelled));
+    outColor = vec4(depth, 0.0, ridge, 0.0) * uGrooveAmount;
   } else if (vKind < 1.5) {
     // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
     float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
@@ -129,15 +141,18 @@ out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
   // texture の v は上向きなので、画面の下は v を減らす向き。R がくぼみの深さ、G が浮き出しの高さ
-  vec2 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rg;
-  vec2 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rg;
-  vec2 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rg;
-  vec2 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rg;
+  vec3 left = texture(uHeight, vUv - vec2(texel.x, 0.0)).rgb;
+  vec3 right = texture(uHeight, vUv + vec2(texel.x, 0.0)).rgb;
+  vec3 up = texture(uHeight, vUv + vec2(0.0, texel.y)).rgb;
+  vec3 down = texture(uHeight, vUv - vec2(0.0, texel.y)).rgb;
   // 画面の座標での傾き (それぞれの幅あたり)
   vec2 grooveSlope = vec2(right.r - left.r, down.r - up.r) * 0.5 * uHalfWidth;
   vec2 raiseSlope = vec2(right.g - left.g, down.g - up.g) * 0.5 * uRaiseWidth;
-  // 面の高さは「浮き出し - くぼみ」。法線は、低くなる向きに傾く
-  vec3 normal = normalize(vec3(grooveSlope * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
+  // パスの始まりの筋は、溝と同じ幅で、溝と同じ急さ (向きだけが逆)
+  vec2 ridgeSlope = vec2(right.b - left.b, down.b - up.b) * 0.5 * uHalfWidth;
+  // 面の高さは「浮き出し + 筋 - くぼみ」。法線は、低くなる向きに傾く。
+  // 傾きは足し合わせるので、筋がブロックの縁の斜面と重なる場所でも、折り目はできない
+  vec3 normal = normalize(vec3((grooveSlope - ridgeSlope) * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
   // 光は左上の手前から
   vec3 light = normalize(vec3(-1.0, -1.0, 1.4));
   // 平らな面との明るさの差。正なら光が当たる斜面、負なら影になる斜面
@@ -165,6 +180,8 @@ export interface ReliefStyle {
   raiseSteepness: number;
   /** 溝の濃さ (0〜1) */
   grooveAmount: number;
+  /** パスの始まりで、盛り上がった筋が地まで下る長さ (画面の pixel) */
+  growLength: number;
   /** 光と影の色 (0〜1 の RGB) と、強さ */
   lightColor: readonly [number, number, number];
   shadeColor: readonly [number, number, number];
@@ -263,6 +280,8 @@ function setUp(): Programs | null {
 
 let programs: Programs | null | undefined;
 
+/** 線分 1 本を表す数の個数 (renderRelief に渡す segments の並び) */
+export const FLOATS_PER_SEGMENT = 6;
 const FLOATS_PER_VERTEX = 9;
 const FLOATS_PER_QUAD = FLOATS_PER_VERTEX * 6;
 
@@ -278,7 +297,17 @@ function writeQuad(out: Float32Array, at: number, corners: readonly (readonly [n
 }
 
 /** 線分を囲む四角形。溝の幅の分だけ、線分より大きい。 */
-function writeSegment(out: Float32Array, at: number, x1: number, y1: number, x2: number, y2: number, margin: number): void {
+function writeSegment(
+  out: Float32Array,
+  at: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  from: number,
+  to: number,
+  margin: number,
+): void {
   const length = Math.hypot(x2 - x1, y2 - y1) || 1;
   const ux = ((x2 - x1) / length) * margin;
   const uy = ((y2 - y1) / length) * margin;
@@ -292,7 +321,7 @@ function writeSegment(out: Float32Array, at: number, x1: number, y1: number, x2:
       [x1 - ux - uy, y1 - uy + ux],
       [x2 + ux - uy, y2 + uy + ux],
     ],
-    [x1, y1, x2, y2, 0, 0, 0],
+    [x1, y1, x2, y2, from, to, 0],
   );
 }
 
@@ -337,7 +366,7 @@ function writeBox(out: Float32Array, at: number, boxes: ArrayLike<number>, from:
 }
 
 export interface ReliefShapes {
-  /** 線分の並び (x1, y1, x2, y2 を画面の pixel で、線分の数だけ) */
+  /** 線分の並び (x1, y1, x2, y2 と、パスの始まりから両端までの道のり 2 つを画面の pixel で、線分の数だけ) */
   segments: Float32Array;
   /** 矢印の先の三角の並び (3 点の x, y を画面の pixel で、三角の数だけ) */
   triangles: Float32Array;
@@ -375,19 +404,23 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.viewport(0, 0, width, height);
 
   // 1. 高さの地図
-  const segmentCount = segments.length / 4;
+  const segmentCount = segments.length / FLOATS_PER_SEGMENT;
   const triangleCount = triangles.length / 6;
   const boxCount = boxes.length / 6;
   const count = segmentCount + triangleCount + boxCount;
   const vertices = new Float32Array(count * FLOATS_PER_QUAD);
   for (let i = 0; i < segmentCount; i++) {
+    const at = i * FLOATS_PER_SEGMENT;
+    const from = segments[at + 4] as number;
     writeSegment(
       vertices,
       i * FLOATS_PER_QUAD,
-      segments[i * 4] as number,
-      segments[i * 4 + 1] as number,
-      segments[i * 4 + 2] as number,
-      segments[i * 4 + 3] as number,
+      segments[at] as number,
+      segments[at + 1] as number,
+      segments[at + 2] as number,
+      segments[at + 3] as number,
+      from,
+      segments[at + 5] as number,
       style.halfWidth + 1,
     );
   }
@@ -401,6 +434,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform1f(gl.getUniformLocation(p.depth, "uHalfWidth"), style.halfWidth);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uRaiseWidth"), style.raiseWidth);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uGrooveAmount"), style.grooveAmount);
+  gl.uniform1f(gl.getUniformLocation(p.depth, "uGrowLength"), style.growLength);
   gl.bindVertexArray(p.depthArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, p.depthBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
