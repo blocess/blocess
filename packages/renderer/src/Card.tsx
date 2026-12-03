@@ -335,23 +335,25 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         )}
       </div>
 
-      <div className={styles.label}>いつ</div>
-      {block.triggers.map((trigger) => (
-        <TriggerRow key={trigger.id} block={block} trigger={trigger} ctx={ctx} {...pickFor(trigger)} />
-      ))}
-      {block.triggers.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
-      {pickedIds.length >= 2 && (
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => {
-            emit({ type: "bundleTriggers", blockId: block.id, triggerIds: pickedIds });
-            setPicked(new Set());
-          }}
-        >
-          選んだ {pickedIds.length} 件を束ねる (すべてそろったら)
-        </button>
-      )}
+      <div className={`${styles.label} ${styles.whenLabel}`}>いつ</div>
+      <div className={styles.when}>
+        {block.triggers.map((trigger) => (
+          <TriggerRow key={trigger.id} block={block} trigger={trigger} ctx={ctx} {...pickFor(trigger)} />
+        ))}
+        {block.triggers.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
+        {pickedIds.length >= 2 && (
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              emit({ type: "bundleTriggers", blockId: block.id, triggerIds: pickedIds });
+              setPicked(new Set());
+            }}
+          >
+            選んだ {pickedIds.length} 件を束ねる (すべてそろったら)
+          </button>
+        )}
+      </div>
       {!readOnly && (
         <Button
           className={styles.addTrigger}
@@ -361,8 +363,8 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         />
       )}
 
-      <div className={styles.label}>誰が</div>
-      <div className={styles.row}>
+      <div className={`${styles.label} ${styles.whoLabel}`}>誰が</div>
+      <div className={`${styles.row} ${styles.who}`}>
         <ActorAvatar diagram={diagram} actorId={block.actorId} size={20} />
         <ActorInput
           name={actorName}
@@ -371,30 +373,35 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
         />
       </div>
 
-      <div className={styles.label}>何を</div>
+      <div className={`${styles.label} ${styles.whatLabel}`}>何を</div>
       <textarea
+        className={styles.what}
         placeholder="何を"
         value={block.what}
         readOnly={readOnly}
         onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { what: e.target.value } })}
       />
 
-      <div className={styles.label}>成果</div>
-      {block.outcomes.map((outcome) => (
-        <OutcomeRow key={outcome.id} outcome={outcome} ctx={ctx} />
-      ))}
-      {block.outcomes.length === 0 && (
-        <div className={`${styles.row} ${styles.muted}`}>
-          未設定
-          <Handle ctx={ctx} source={{ blockId: block.id }} />
-        </div>
-      )}
-      {!readOnly && (
-        <button type="button" className={styles.link} onClick={() => emit({ type: "addOutcome", blockId: block.id })}>
-          成果を追加
-        </button>
-      )}
-      <Details block={block} ctx={ctx} />
+      <div className={`${styles.label} ${styles.outcomeLabel}`}>成果</div>
+      <div className={styles.outcomes}>
+        {block.outcomes.map((outcome) => (
+          <OutcomeRow key={outcome.id} outcome={outcome} ctx={ctx} />
+        ))}
+        {block.outcomes.length === 0 && (
+          <div className={`${styles.row} ${styles.muted}`}>
+            未設定
+            <Handle ctx={ctx} source={{ blockId: block.id }} />
+          </div>
+        )}
+        {!readOnly && (
+          <button type="button" className={styles.link} onClick={() => emit({ type: "addOutcome", blockId: block.id })}>
+            成果を追加
+          </button>
+        )}
+      </div>
+      <div className={styles.detailsArea}>
+        <Details block={block} ctx={ctx} />
+      </div>
       <Compact title={block.name.trim() || block.what.trim()}>
         {block.actorId !== null && (
           <>
@@ -632,7 +639,7 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
   ].filter(Boolean);
   return (
     <div
-      className={`${styles.card} ${styles.parent}${ctx.selected.has(block.id) ? ` ${styles.selected}` : ""}`}
+      className={`${styles.card} ${styles.parent}${totals.length > 0 ? ` ${styles.withTotals}` : ""}${ctx.selected.has(block.id) ? ` ${styles.selected}` : ""}`}
       data-part="card"
       data-parent=""
       data-selected={ctx.selected.has(block.id) ? "" : undefined}
@@ -654,22 +661,24 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
         <FindingBadge blockId={block.id} ctx={ctx} />
         <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
       </div>
-      <div className={styles.label}>誰が</div>
-      <div className={styles.actors}>
+      <div className={`${styles.label} ${styles.whoLabel}`}>誰が</div>
+      <div className={`${styles.actors} ${styles.who}`}>
         {summary.actorIds.map((id) => (
           <ActorAvatar key={id} diagram={diagram} actorId={id} size={24} />
         ))}
         {summary.actorIds.length === 0 && <span className={styles.muted}>未設定</span>}
       </div>
-      <div className={styles.label}>成果</div>
-      {summary.outgoing.map(({ outcome }: { outcome: Outcome }) => (
-        <div className={styles.row} key={outcome.id} data-anchor-outcome={outcome.id}>
-          <span className={styles.static}>{outcome.text || "(未入力の成果)"}</span>
-          <Handle ctx={ctx} source={{ outcomeId: outcome.id }} after={block.id} />
-        </div>
-      ))}
-      {summary.outgoing.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
-      {totals.length > 0 && <div className={styles.label}>{totals.join(" / ")}</div>}
+      <div className={`${styles.label} ${styles.outcomeLabel}`}>成果</div>
+      <div className={styles.outcomes}>
+        {summary.outgoing.map(({ outcome }: { outcome: Outcome }) => (
+          <div className={styles.row} key={outcome.id} data-anchor-outcome={outcome.id}>
+            <span className={styles.static}>{outcome.text || "(未入力の成果)"}</span>
+            <Handle ctx={ctx} source={{ outcomeId: outcome.id }} after={block.id} />
+          </div>
+        ))}
+        {summary.outgoing.length === 0 && <div className={`${styles.row} ${styles.muted}`}>未設定</div>}
+      </div>
+      {totals.length > 0 && <div className={`${styles.label} ${styles.totals}`}>{totals.join(" / ")}</div>}
       <Compact title={block.name.trim()}>
         {summary.actorIds.map((id) => (
           <ActorAvatar key={id} diagram={diagram} actorId={id} size={30} />
