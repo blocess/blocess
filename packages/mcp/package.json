@@ -1,0 +1,39 @@
+{
+  "name": "@blocess/mcp",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "blocess の図を AI Agent から読み書きするための MCP server (stdio)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blocess/blocess.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/blocess/blocess#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "blocess-mcp": "./index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/server.d.ts",
+      "default": "./src/server.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
