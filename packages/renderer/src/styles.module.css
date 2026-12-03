@@ -46,8 +46,21 @@
 
 .card {
   position: relative;
+  display: grid;
+  grid-template:
+    'head head' max-content
+    '. .' 6px
+    '. label-1' max-content
+    '. .' 1px
+    '. actors' max-content
+    '. .' 6px
+    '. label-2' max-content
+    '. .' 1px
+    '. row' max-content
+    / 0.25rem 1fr; 
+  /* 見出しの名前は入力欄で、文字が枠線と余白の分 (0.25rem) だけ内側から始まる。ほかの行も同じだけ内側に寄せて、文字の頭をそろえる */
   width: var(--blc-card-width);
-  padding: 8px 14px 10px;
+  padding: 8px;
   background: #fff;
   border-radius: 8px;
 }
@@ -57,14 +70,10 @@
 }
 
 .head {
+  grid-area: head;
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-/* 見出しの名前は入力欄で、文字が枠線と余白の分 (0.25rem) だけ内側から始まる。ほかの行も同じだけ内側に寄せて、文字の頭をそろえる */
-.card > :not(.head, .compact, textarea) {
-  padding-left: 0.25rem;
 }
 
 /* 行の先頭にある入力欄は、自分の枠線と余白の分を戻して、文字の頭を同じ位置にする */
@@ -90,12 +99,20 @@
 }
 
 .label {
-  margin: 6px 0 1px;
   font-size: 10px;
   color: #6b7686;
 }
 
+.label:has(+ .actors) {
+  grid-area: label-1;
+}
+
+.label:has(+ .row) {
+  grid-area: label-2;
+}
+
 .row {
+  grid-area: row;
   position: relative;
   display: flex;
   align-items: center;
@@ -403,6 +420,7 @@
 }
 
 .actors {
+  grid-area: actors;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
