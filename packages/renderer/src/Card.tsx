@@ -625,7 +625,7 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
     >
       <div className="blc-head">
         <SelectButton blockId={block.id} ctx={ctx} />
-        <Button icon="keyboard_arrow_right" title="開く" onClick={() => ctx.toggle(block.id)} />
+        <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
         <input
           className="blc-name"
           placeholder="業務の名前"
@@ -673,7 +673,7 @@ export const FrameHead = memo(function FrameHead(props: { block: Block; width: n
   return (
     <div className={`blc-frame-head${ctx.selected.has(block.id) ? " is-selected" : ""}`} data-node-id={block.id} style={{ width: props.width }} {...drawable}>
       <SelectButton blockId={block.id} ctx={ctx} />
-      <Button icon="keyboard_arrow_down" title="閉じる" onClick={() => ctx.toggle(block.id)} />
+      <Button icon="unfold_less" title="閉じる" onClick={() => ctx.toggle(block.id)} />
       <input
         className="blc-name"
         placeholder="業務の名前"
