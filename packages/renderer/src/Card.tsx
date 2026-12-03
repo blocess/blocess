@@ -319,8 +319,8 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
           readOnly={readOnly}
           onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
         />
-        <FindingBadge blockId={block.id} ctx={ctx} />
         <SelectButton blockId={block.id} ctx={ctx} />
+        <FindingBadge blockId={block.id} ctx={ctx} />
         {!readOnly && (
           <>
             <Button quiet icon="account_tree" title="中を開く (分解)" onClick={() => emit({ type: "decompose", blockId: block.id })} />
@@ -648,8 +648,8 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
           readOnly={readOnly}
           onChange={(e) => emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
         />
-        <FindingBadge blockId={block.id} ctx={ctx} />
         <SelectButton blockId={block.id} ctx={ctx} />
+        <FindingBadge blockId={block.id} ctx={ctx} />
         <Button icon="unfold_more" title="開く" onClick={() => ctx.toggle(block.id)} />
       </div>
       <div className="blc-label">いつ</div>
@@ -696,8 +696,8 @@ export const FrameHead = memo(function FrameHead(props: { block: Block; width: n
         readOnly={ctx.readOnly}
         onChange={(e) => ctx.emit({ type: "updateBlock", blockId: block.id, patch: { name: e.target.value } })}
       />
-      <FindingBadge blockId={block.id} ctx={ctx} />
       <SelectButton blockId={block.id} ctx={ctx} />
+      <FindingBadge blockId={block.id} ctx={ctx} />
       {!ctx.readOnly && (
         <Button quiet icon="ungroup" title="解除 (親だけを消して子を外に出す)" onClick={() => ctx.emit({ type: "ungroup", blockId: block.id })} />
       )}
