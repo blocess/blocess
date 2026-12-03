@@ -47,26 +47,124 @@
 .card {
   position: relative;
   display: grid;
+  /*
+   * 末端のブロックの並び。すき間は、空の行として書く。
+   * 見出しの名前は入力欄で、文字が枠線と余白の分 (0.25rem) だけ内側から始まる。
+   * ほかの行は 2 列目に置いて同じだけ内側に寄せ、文字の頭をそろえる (入力欄の「何を」は、見出しと同じく 1 列目から置く)。
+   */
   grid-template:
     'head head' max-content
     '. .' 6px
-    '. label-1' max-content
+    '. when-label' max-content
     '. .' 1px
-    '. actors' max-content
+    '. when' max-content
     '. .' 6px
-    '. label-2' max-content
+    '. who-label' max-content
     '. .' 1px
-    '. row' max-content
-    / 0.25rem 1fr; 
-  /* 見出しの名前は入力欄で、文字が枠線と余白の分 (0.25rem) だけ内側から始まる。ほかの行も同じだけ内側に寄せて、文字の頭をそろえる */
+    '. who' max-content
+    '. .' 6px
+    '. what-label' max-content
+    '. .' 1px
+    'what what' max-content
+    '. .' 6px
+    '. outcome-label' max-content
+    '. .' 1px
+    '. outcomes' max-content
+    '. .' 6px
+    '. details' max-content
+    / 0.25rem 1fr;
   width: var(--blc-card-width);
   padding: 8px;
   background: #fff;
   border-radius: 8px;
 }
 
+/* 閉じた親の並び */
 .card.parent {
+  grid-template:
+    'head head' max-content
+    '. .' 6px
+    '. who-label' max-content
+    '. .' 1px
+    '. who' max-content
+    '. .' 6px
+    '. outcome-label' max-content
+    '. .' 1px
+    '. outcomes' max-content
+    / 0.25rem 1fr;
   background: #f9fafc;
+}
+
+.card.parent.withTotals {
+  grid-template:
+    'head head' max-content
+    '. .' 6px
+    '. who-label' max-content
+    '. .' 1px
+    '. who' max-content
+    '. .' 6px
+    '. outcome-label' max-content
+    '. .' 1px
+    '. outcomes' max-content
+    '. .' 6px
+    '. totals' max-content
+    / 0.25rem 1fr;
+}
+
+/* 並びの中での場所。行の数が決まらない「いつ」と「成果」は、行を包んだ要素を 1 つ置く */
+.whenLabel {
+  grid-area: when-label;
+}
+
+.when {
+  grid-area: when;
+}
+
+.whoLabel {
+  grid-area: who-label;
+}
+
+.who {
+  grid-area: who;
+}
+
+.whatLabel {
+  grid-area: what-label;
+}
+
+.what {
+  grid-area: what;
+}
+
+.outcomeLabel {
+  grid-area: outcome-label;
+}
+
+.outcomes {
+  grid-area: outcomes;
+}
+
+.detailsArea {
+  grid-area: details;
+}
+
+.totals {
+  grid-area: totals;
+}
+
+.when,
+.outcomes,
+.detailsArea {
+  display: grid;
+  /* 中身の幅で列が広がらないようにする */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+.when > .row,
+.outcomes > .row,
+.detailsArea > .details {
+  justify-self: stretch;
 }
 
 .head {
@@ -103,16 +201,7 @@
   color: #6b7686;
 }
 
-.label:has(+ .actors) {
-  grid-area: label-1;
-}
-
-.label:has(+ .row) {
-  grid-area: label-2;
-}
-
 .row {
-  grid-area: row;
   position: relative;
   display: flex;
   align-items: center;
@@ -324,15 +413,18 @@
 
 .detailsToggle {
   display: block;
-  margin-top: 6px;
   text-align: left;
   color: #6b7686;
 }
 
 .details {
-  margin-top: 2px;
   padding-top: 2px;
   border-top: 1px dashed #d5dae2;
+}
+
+/* 詳細の中は項目の数が決まらないので、見出しの上下の空きは見出し自身の padding で取る */
+.details > .label {
+  padding: 6px 0 1px;
 }
 
 .fieldLabel {
@@ -403,7 +495,7 @@
 /* 右端の + (次のブロック) と左端の + (「いつ」の追加)。ブロックの枠の内側に置く。 */
 .handle {
   position: absolute;
-  right: -11px;
+  right: -5px;
   top: 50%;
   margin-top: -9px;
   cursor: crosshair;
@@ -420,7 +512,6 @@
 }
 
 .actors {
-  grid-area: actors;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -459,8 +550,8 @@
   align-items: center;
   gap: 4px;
   height: var(--blc-frame-header-height);
-  /* 閉じた親のカード (padding 8px 14px) と見出しの位置をそろえ、開閉でボタンと名前が動かないようにする */
-  padding: 8px 14px 2px;
+  /* 閉じた親のカード (padding 8px) と見出しの位置をそろえ、開閉でボタンと名前が動かないようにする */
+  padding: 8px 8px 2px;
 }
 
 .root[data-compact] .frameHead {
