@@ -36,17 +36,63 @@ a { color: var(--accent); }
 .list-items a:hover { text-decoration: underline; }
 
 .editor { display: flex; flex-direction: column; height: 100%; }
-.editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
-.editor-back { text-decoration: none; }
-.editor-name { flex: 0 1 320px; min-width: 120px; font-weight: 600; border-color: transparent; }
-.editor-name:hover, .editor-name:focus { border-color: var(--line); }
-.editor-status { color: var(--muted); font-size: 12px; }
+/*
+ * 図の画面の上の帯。図 (renderer) と同じ Neumorphism にする:
+ * 光は左上から。帯は図の地と同じ色で、境界は線ではなく影で表す。純白と真っ黒は使わない。
+ * ボタンは浮き出させ (左上に明るい影、右下に暗い影)、押している間と選択中はくぼませる。入力欄はくぼませる。
+ */
+.editor-bar {
+  --neu-base: #e0e5ec;
+  --neu-light: rgba(255, 255, 255, 0.75);
+  --neu-shade: rgba(163, 177, 198, 0.65);
+  --neu-ink: #2b3442;
+  --neu-ink-soft: #566176;
+  --neu-raised: -3px -3px 6px var(--neu-light), 3px 3px 6px var(--neu-shade);
+  --neu-raised-low: -1px -1px 3px var(--neu-light), 1px 1px 3px var(--neu-shade);
+  --neu-sunken: inset 2px 2px 5px var(--neu-shade), inset -2px -2px 5px var(--neu-light);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--neu-base);
+  color: var(--neu-ink);
+}
+.editor-bar button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--neu-base);
+  color: var(--neu-ink);
+  box-shadow: var(--neu-raised);
+  transition: box-shadow 0.12s, color 0.12s;
+}
+.editor-bar button:hover:not(:disabled) { box-shadow: var(--neu-raised-low); }
+.editor-bar button:active:not(:disabled) { box-shadow: var(--neu-sunken); }
+/* 選択中 (表示の切り替え、確認したい点) は、くぼませて、文字を差し色にする */
+.editor-bar button[aria-pressed="true"] { box-shadow: var(--neu-sunken); color: var(--accent); }
+.editor-bar button:focus-visible, .editor-bar a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.editor-back { text-decoration: none; color: var(--neu-ink-soft); }
+.editor-back:hover { color: var(--accent); }
+/* 図の名前は、pointer を載せたときと入力中だけ、くぼんだ欄として見せる */
+.editor-name {
+  flex: 0 1 320px;
+  min-width: 120px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--neu-ink);
+  font-weight: 600;
+  transition: box-shadow 0.12s;
+}
+.editor-name:hover, .editor-name:focus { box-shadow: var(--neu-sunken); outline: none; }
+.editor-status { color: var(--neu-ink-soft); font-size: 12px; }
 .editor-status.is-error, .editor-status.is-conflict { color: var(--danger); }
 .editor-spacer { flex: 1; }
 .editor-canvas { flex: 1; min-height: 0; }
 
 .editor-canvas { position: relative; }
-.editor-bar button[aria-pressed="true"] { background: #e9eff8; border-color: var(--accent); }
 
 .dialog { width: min(600px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
 .dialog::backdrop { background: rgb(31 39 51 / 0.35); }
@@ -72,13 +118,19 @@ a { color: var(--accent); }
 .findings li button { display: block; width: 100%; padding: 6px 10px; text-align: left; }
 .findings li strong, .findings li span { display: block; overflow-wrap: anywhere; }
 .findings li span { color: var(--muted); font-size: 12px; }
-.editor-modes { display: inline-flex; }
-.editor-modes button:first-child { border-radius: 6px 0 0 6px; }
-.editor-modes button:last-child { margin-left: -1px; border-radius: 0 6px 6px 0; }
-.editor-bar .editor-group { display: inline-flex; }
-.editor-group button:first-child { border-radius: 6px 0 0 6px; }
-.editor-group button:last-child { margin-left: -1px; border-radius: 0 6px 6px 0; }
-.editor-group button:not(:first-child):not(:last-child) { margin-left: -1px; border-radius: 0; }
+/* ひと続きのボタン (表示、拡大と縮小、開閉)。まとまり全体を 1 枚の浮き出た板にし、中のボタンは板の上に平らに並べる */
+.editor-modes, .editor-bar .editor-group {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  box-shadow: var(--neu-raised);
+}
+:is(.editor-modes, .editor-group) button { border-radius: 9px; box-shadow: none; }
+:is(.editor-modes, .editor-group) button:hover:not(:disabled) { box-shadow: var(--neu-raised-low); }
+:is(.editor-modes, .editor-group) button:active:not(:disabled),
+:is(.editor-modes, .editor-group) button[aria-pressed="true"] { box-shadow: var(--neu-sunken); }
 .editor-scale { min-width: 76px; justify-content: center; font-variant-numeric: tabular-nums; }
 
 /* アイコン (renderer の Icon)。見た目は renderer が持ち、ここでは図の外での大きさと並びを決める。blc-icon と blc-avatar は renderer が公開している class 名 */
