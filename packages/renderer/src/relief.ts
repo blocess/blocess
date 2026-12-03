@@ -5,11 +5,13 @@
  *
  * 1. 高さ: texture の 2 つの channel に、くぼみの深さ (R) と浮き出しの高さ (G) を描く。
  *    - 線分: 線分からの距離で決まる深さ (中心で 1、縁で 0)。
- *      パスの始まり (ブロックから出てすぐ) は浅く、進むにつれて本来の深さになる (ブロックの側面から、溝が緩やかに下っていく)。
+ *      B には、ブロックとのつなぎ目 (パスの始まりのごく短い間) の印を描く。
  *    - 矢印の先の三角: 縁から内側へ深くなるくぼみ。
  *    - ブロック: 角を丸めた四角の内側が高さ 1 の台で、縁から外へなだらかに下る。
  *    重なった場所は大きいほうを残す (MAX) ので、曲がり角でも交差でも、線と三角の境でも、なめらかにつながる。
  * 2. 光: 高さの傾きから面の向き (法線) を出し、左上の光に向いた斜面を明るく、背いた斜面を暗くする。
+ *    溝の影と光を先に描き、その上にブロックの斜面の影と光を重ねる。ブロックの影は、その中を通る溝にも落ちるので、
+ *    ブロックの斜面を横切る溝は最も暗くなる。ただし、ブロックとのつなぎ目には光が差し込むので、わずかに明るくする。
  *    平らな場所 (地、溝の底の中心、ブロックの上) は透明のままなので、下に描いたものがそのまま見える。
  *
  * 結果は透明な地の画像になる。呼び出し側が 2D の canvas に重ねる。
@@ -48,9 +50,8 @@ uniform float uHalfWidth;
 uniform float uRaiseWidth;
 /** 溝の濃さ (0〜1)。配置が動いている途中は、溝を浅くして薄く見せる */
 uniform float uGrooveAmount;
-/** パスの始まりで、溝が本来の深さになるまでの長さと、始まりの深さ (本来の深さに対する比) */
-uniform float uGrowLength;
-uniform float uRootDepth;
+/** ブロックとのつなぎ目として扱う、パスの始まりからの長さ */
+uniform float uSeamLength;
 out vec4 outColor;
 
 /** 角を丸めた四角の縁までの、符号付きの距離 (内側が負) */
@@ -92,12 +93,11 @@ void main() {
     float t = clamp(dot(vPosition - vFirst, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
     float distance = length(vPosition - (vFirst + along * t));
     float travelled = mix(vThird.x, vThird.y, t);
-    // 溝の断面は、縁と底でなだらかになる U 字。
-    // パスの始まり (ブロックから出てすぐ) は浅く、進むにつれて本来の深さになる。
-    // ブロックの側面から、溝が緩やかに下っていく。根元は影が薄いので、ブロックの影とくっきり分かれない
-    float carved = mix(uRootDepth, 1.0, smoothstep(0.0, uGrowLength, travelled));
-    float depth = (1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth)) * carved;
-    outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
+    // 溝の断面は、縁と底でなだらかになる U 字
+    float profile = 1.0 - smoothstep(0.0, 1.0, distance / uHalfWidth);
+    // B には、ブロックとのつなぎ目 (パスの始まりのごく短い間) の印を描く。ここには光が差し込む
+    float seam = profile * (1.0 - smoothstep(0.0, uSeamLength, travelled));
+    outColor = vec4(profile, 0.0, seam, 0.0) * uGrooveAmount;
   } else if (vKind < 1.5) {
     // 三角: 縁で 0、内側へ入るほど深くなるくぼみ
     float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
@@ -135,6 +135,10 @@ uniform vec3 uLightColor;
 uniform vec3 uShadeColor;
 uniform float uLightGain;
 uniform float uShadeGain;
+/** ブロックの影が、その中を通る溝を暗くする強さ */
+uniform float uCastGain;
+/** ブロックとのつなぎ目で、その影を弱める割合 (0〜1) */
+uniform float uSeamLight;
 out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
@@ -146,17 +150,29 @@ void main() {
   // 画面の座標での傾き (それぞれの幅あたり)
   vec2 grooveSlope = vec2(right.r - left.r, down.r - up.r) * 0.5 * uHalfWidth;
   vec2 raiseSlope = vec2(right.g - left.g, down.g - up.g) * 0.5 * uRaiseWidth;
-  // 面の高さは「浮き出し - くぼみ」。法線は、低くなる向きに傾く
-  vec3 normal = normalize(vec3(grooveSlope * uGrooveSteepness - raiseSlope * uRaiseSteepness, 1.0));
   // 光は左上の手前から
   vec3 light = normalize(vec3(-1.0, -1.0, 1.4));
-  // 平らな面との明るさの差。正なら光が当たる斜面、負なら影になる斜面
-  float difference = dot(normal, light) - light.z;
-  float lit = clamp(difference * uLightGain, 0.0, 1.0);
-  float shaded = clamp(-difference * uShadeGain, 0.0, 1.0);
-  // 影の上に光を重ねる (色には透明度を掛けておく)
-  vec4 color = vec4(uShadeColor * shaded, shaded);
-  color = color * (1.0 - lit) + vec4(uLightColor * lit, lit);
+  // 溝だけの面と、ブロックだけの面で、平らな面との明るさの差を別々に出す。正なら光が当たる斜面、負なら影になる斜面
+  float grooveDifference = dot(normalize(vec3(grooveSlope * uGrooveSteepness, 1.0)), light) - light.z;
+  float raiseDifference = dot(normalize(vec3(-raiseSlope * uRaiseSteepness, 1.0)), light) - light.z;
+  float grooveLit = clamp(grooveDifference * uLightGain, 0.0, 1.0);
+  float grooveShade = clamp(-grooveDifference * uShadeGain, 0.0, 1.0);
+  float raiseLit = clamp(raiseDifference * uLightGain, 0.0, 1.0);
+  float raiseShade = clamp(-raiseDifference * uShadeGain, 0.0, 1.0);
+
+  // ブロックの影は、その中を通る溝にも落ちる: 溝を、深い場所ほど暗くし、溝の壁に当たる光を消す。
+  // ブロックとのつなぎ目には光が差し込むので、そこだけ影を弱める
+  vec3 here = texture(uHeight, vUv).rgb;
+  float inShadow = clamp(raiseShade * uCastGain, 0.0, 1.0);
+  float falling = inShadow * here.r * (1.0 - uSeamLight * here.b);
+  grooveShade = clamp(grooveShade + falling, 0.0, 1.0);
+  grooveLit *= 1.0 - inShadow;
+
+  // 溝の影と光を描き、その上にブロックの斜面の影と光を重ねる (色には透明度を掛けておく)
+  vec4 color = vec4(uShadeColor * grooveShade, grooveShade);
+  color = color * (1.0 - grooveLit) + vec4(uLightColor * grooveLit, grooveLit);
+  color = color * (1.0 - raiseShade) + vec4(uShadeColor * raiseShade, raiseShade);
+  color = color * (1.0 - raiseLit) + vec4(uLightColor * raiseLit, raiseLit);
   outColor = color;
 }`;
 
@@ -169,10 +185,12 @@ export interface ReliefStyle {
   raiseSteepness: number;
   /** 溝の濃さ (0〜1) */
   grooveAmount: number;
-  /** パスの始まりで、溝が本来の深さになるまでの長さ (画面の pixel) */
-  growLength: number;
-  /** パスの始まりの溝の深さ (本来の深さに対する比) */
-  rootDepth: number;
+  /** ブロックとのつなぎ目として扱う、パスの始まりからの長さ (画面の pixel) */
+  seamLength: number;
+  /** ブロックとのつなぎ目で、ブロックの影を弱める割合 (0〜1) */
+  seamLight: number;
+  /** ブロックの影が、その中を通る溝を暗くする強さ */
+  castGain: number;
   /** 光と影の色 (0〜1 の RGB) と、強さ */
   lightColor: readonly [number, number, number];
   shadeColor: readonly [number, number, number];
@@ -423,8 +441,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform1f(gl.getUniformLocation(p.depth, "uHalfWidth"), style.halfWidth);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uRaiseWidth"), style.raiseWidth);
   gl.uniform1f(gl.getUniformLocation(p.depth, "uGrooveAmount"), style.grooveAmount);
-  gl.uniform1f(gl.getUniformLocation(p.depth, "uGrowLength"), style.growLength);
-  gl.uniform1f(gl.getUniformLocation(p.depth, "uRootDepth"), style.rootDepth);
+  gl.uniform1f(gl.getUniformLocation(p.depth, "uSeamLength"), style.seamLength);
   gl.bindVertexArray(p.depthArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, p.depthBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
@@ -450,6 +467,8 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform3f(gl.getUniformLocation(p.light, "uShadeColor"), ...style.shadeColor);
   gl.uniform1f(gl.getUniformLocation(p.light, "uLightGain"), style.lightGain);
   gl.uniform1f(gl.getUniformLocation(p.light, "uShadeGain"), style.shadeGain);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uCastGain"), style.castGain);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uSeamLight"), style.seamLight);
   gl.bindVertexArray(p.lightArray);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.bindVertexArray(null);
