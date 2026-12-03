@@ -1,6 +1,7 @@
 {
   "name": "create-blocess",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "blocess (業務フロー可視化ツール) を deploy するための project を作る",
   "type": "module",
   "bin": {

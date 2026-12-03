@@ -1,6 +1,7 @@
 {
   "name": "@blocess/app",
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./client": "./src/client/index.tsx",

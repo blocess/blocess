@@ -68,3 +68,7 @@ pnpm --filter @blocess/app test:e2e
 ```
 
 `@blocess/renderer` だけを見本の図で確かめるときは、`packages/renderer` で `pnpm dev` を実行し、<http://127.0.0.1:5183/> を開きます。
+
+## License
+
+[MIT](LICENSE)
