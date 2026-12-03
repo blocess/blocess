@@ -189,7 +189,9 @@ const GROOVE_HALF_WIDTH = 3;
 /** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
 const RAISE_WIDTH = 18;
 const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount"> = {
-  grooveSteepness: 1.3,
+  // 溝とブロックで、斜面の最も急な場所の傾きをそろえる (影と光が同じ濃さになる)。
+  // 断面の形が違うので、最も急な傾きは「溝: 1.5 × 値」「ブロック: 2 × 値」になる
+  grooveSteepness: 0.32,
   raiseSteepness: 0.24,
   lightColor: [1, 1, 1],
   // 細い溝でも見分けられる濃さの、青みのある灰色
