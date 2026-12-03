@@ -1,5 +1,5 @@
 /** ブロック 1 つ分の HTML。canvas の子として置き、HTML-in-Canvas で描く。 */
-import { memo, useEffect, useState, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useState, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from "react";
 import {
   summarizeBlock,
   type Block,
@@ -79,22 +79,37 @@ function Compact(props: { title: string; children?: ReactNode }): ReactNode {
   );
 }
 
-/** まとめる対象に選ぶ button。 */
+/** 選択中のブロックに出す印。押すと選択をやめる。選ぶときは、ブロックの何もない場所を押す (selectOnClick)。 */
 function SelectButton(props: { blockId: Id; ctx: CardContext }): ReactNode {
-  if (props.ctx.readOnly) return null;
-  const on = props.ctx.selected.has(props.blockId);
+  if (props.ctx.readOnly || !props.ctx.selected.has(props.blockId)) return null;
   return (
     <button
       type="button"
-      className={`blc-btn is-quiet blc-select${on ? " is-on" : ""}`}
-      title="まとめる対象に選ぶ"
-      aria-label="まとめる対象に選ぶ"
-      aria-pressed={on}
+      className="blc-btn is-quiet blc-select is-on"
+      title="選択をやめる"
+      aria-label="選択をやめる"
+      aria-pressed={true}
       onClick={() => props.ctx.toggleSelect(props.blockId)}
     >
-      <Icon name={on ? "check_box" : "check_box_outline_blank"} />
+      <Icon name="check_box" />
     </button>
   );
+}
+
+/** 入力欄やボタンなど、押したときに自分の動きをするもの */
+const INTERACTIVE = "input, textarea, select, button, a, label";
+
+/** ブロックの何もない場所を押したら、まとめる対象として選ぶ (もう一度押すと外す)。 */
+function selectOnClick(ctx: CardContext, blockId: Id): { onClick?(event: ReactMouseEvent<HTMLElement>): void } {
+  if (ctx.readOnly) return {};
+  return {
+    onClick: (event) => {
+      if ((event.target as Element).closest(INTERACTIVE)) return;
+      // 文字をなぞって選んだあとの click では選ばない
+      if (!(window.getSelection()?.isCollapsed ?? true)) return;
+      ctx.toggleSelect(blockId);
+    },
+  };
 }
 
 /** 入力の抜けとボトルネック候補の印。内容は title に出す。 */
@@ -294,6 +309,7 @@ export const LeafCard = memo(function LeafCard(props: { block: Block; ctx: CardC
       data-node-id={block.id}
       data-block-id={block.id}
       {...drawable}
+      {...selectOnClick(ctx, block.id)}
     >
       <div className="blc-head">
         <SelectButton blockId={block.id} ctx={ctx} />
@@ -622,6 +638,7 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
       data-node-id={block.id}
       data-block-id={block.id}
       {...drawable}
+      {...selectOnClick(ctx, block.id)}
     >
       <div className="blc-head">
         <SelectButton blockId={block.id} ctx={ctx} />
@@ -671,7 +688,7 @@ export const ParentCard = memo(function ParentCard(props: { block: Block; ctx: C
 export const FrameHead = memo(function FrameHead(props: { block: Block; width: number; ctx: CardContext }): ReactNode {
   const { block, ctx } = props;
   return (
-    <div className={`blc-frame-head${ctx.selected.has(block.id) ? " is-selected" : ""}`} data-node-id={block.id} style={{ width: props.width }} {...drawable}>
+    <div className={`blc-frame-head${ctx.selected.has(block.id) ? " is-selected" : ""}`} data-node-id={block.id} style={{ width: props.width }} {...drawable} {...selectOnClick(ctx, block.id)}>
       <SelectButton blockId={block.id} ctx={ctx} />
       <Button icon="unfold_less" title="閉じる" onClick={() => ctx.toggle(block.id)} />
       <input
