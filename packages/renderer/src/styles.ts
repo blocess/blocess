@@ -6,7 +6,7 @@ export const CARD_WIDTH = 264;
 export const FRAME_HEADER_HEIGHT = 32;
 
 export const rendererCss = `${iconCss}${actorCss}
-.blc-root { font-family: var(--blc-font, system-ui, sans-serif); position: relative; width: 100%; height: 100%; overflow: hidden; background: #f4f4f1; }
+.blc-root { font-family: var(--blc-font, system-ui, sans-serif); position: relative; width: 100%; height: 100%; overflow: hidden; background: #d9d9d9; }
 .blc-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .blc-canvas.is-panning { cursor: grabbing; }
 .blc-card, .blc-frame-head, .blc-lane-label { cursor: default; }
