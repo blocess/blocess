@@ -197,9 +197,9 @@ function dashed(path: Point[], on: number, off: number): Piece[] {
 const GROOVE_HALF_WIDTH = 3;
 /** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
 const RAISE_WIDTH = 18;
-/** パスの始まりで、溝が本来の深さになるまでの長さ */
-const GROW_LENGTH = 48;
-const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount" | "growLength"> = {
+/** ブロックとのつなぎ目として扱う、パスの始まりからの長さ */
+const SEAM_LENGTH = 8;
+const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount" | "seamLength"> = {
   // 溝とブロックで、斜面の最も急な場所の傾きをそろえる (影と光が同じ濃さになる)。
   // 断面の形が違うので、最も急な傾きは「溝: 1.5 × 値」「ブロック: 2 × 値」になる
   grooveSteepness: 0.32,
@@ -209,8 +209,10 @@ const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount
   shadeColor: [0.5, 0.56, 0.66],
   lightGain: 2.2,
   shadeGain: 1.25,
-  // ブロックから出てすぐの溝は、本来の深さの 3 割から始める
-  rootDepth: 0.3,
+  // ブロックの影の中 (右と下の斜面) を通る溝は、影が落ちて最も暗くなる
+  castGain: 3,
+  // ブロックとのつなぎ目には光が差し込むので、落ちる影を 6 割に弱める
+  seamLight: 0.4,
 };
 
 /** 矢印の先の三角の 3 点 (到着側は必ず左から右へ入る)。 */
@@ -334,7 +336,7 @@ export function paintDiagram(
       segments[cursor++] = toPixelY(from.y);
       segments[cursor++] = toPixelX(to.x);
       segments[cursor++] = toPixelY(to.y);
-      // パスの始まりからの道のり (ブロックから出てすぐの溝を浅くするために使う)
+      // パスの始まりからの道のり (ブロックとのつなぎ目を見分けるために使う)
       segments[cursor++] = travelled * pixelScale;
       segments[cursor++] = next * pixelScale;
       travelled = next;
@@ -365,7 +367,7 @@ export function paintDiagram(
             halfWidth: GROOVE_HALF_WIDTH * pixelScale,
             raiseWidth: RAISE_WIDTH * pixelScale,
             grooveAmount: pathAmount,
-            growLength: GROW_LENGTH * pixelScale,
+            seamLength: SEAM_LENGTH * pixelScale,
           },
         )
       : null;
