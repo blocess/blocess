@@ -198,7 +198,7 @@ const GROOVE_HALF_WIDTH = 3;
 /** ブロックの縁から外へ、高さが下る幅 (影と光が広がる幅) */
 const RAISE_WIDTH = 18;
 /** ブロックとのつなぎ目として扱う、パスの始まりからの長さ */
-const SEAM_LENGTH = 8;
+const SEAM_LENGTH = 10;
 const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount" | "seamLength"> = {
   // 溝とブロックで、斜面の最も急な場所の傾きをそろえる (影と光が同じ濃さになる)。
   // 断面の形が違うので、最も急な傾きは「溝: 1.5 × 値」「ブロック: 2 × 値」になる
@@ -211,8 +211,8 @@ const RELIEF_STYLE: Omit<ReliefStyle, "halfWidth" | "raiseWidth" | "grooveAmount
   shadeGain: 1.25,
   // ブロックの影の中 (右と下の斜面) を通る溝は、影が落ちて最も暗くなる
   castGain: 3,
-  // ブロックとのつなぎ目には光が差し込むので、落ちる影を 6 割に弱める
-  seamLight: 0.4,
+  // ブロックとのつなぎ目には光が差し込むので、溝の中のブロックの影を 3 割に弱める
+  seamLight: 0.7,
 };
 
 /** 矢印の先の三角の 3 点 (到着側は必ず左から右へ入る)。 */
