@@ -1,6 +1,6 @@
 {
   "name": "@blocess/app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "description": "blocess (業務フロー可視化ツール) の画面と API。Cloudflare Workers と D1 で動く",
   "repository": {
@@ -50,6 +50,8 @@
     "vite": ">=8"
   },
   "devDependencies": {
+    "@blocess/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@cloudflare/vite-plugin": "^1.70.2",
     "@cloudflare/workers-types": "^5.20261129.1",
     "@playwright/test": "^1.65.1",
