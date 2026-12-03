@@ -2,6 +2,16 @@
   "name": "@blocess/renderer",
   "version": "0.1.0",
   "license": "MIT",
+  "description": "blocess の図を HTML-in-Canvas で描き、その場で編集する React の component",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blocess/blocess.git",
+    "directory": "packages/renderer"
+  },
+  "homepage": "https://github.com/blocess/blocess#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

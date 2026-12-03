@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "license": "MIT",
   "description": "blocess (業務フロー可視化ツール) を deploy するための project を作る",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blocess/blocess.git",
+    "directory": "packages/create-blocess"
+  },
+  "homepage": "https://github.com/blocess/blocess#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "create-blocess": "./index.js"
