@@ -17,7 +17,7 @@ export interface DragLine {
 const COLORS = {
   frameFill: "rgba(60, 80, 120, 0.05)",
   frameStroke: "#9aa5b8",
-  edge: "#4a6fa5",
+  edge: "rgba(0, 0, 0, 0.75)",
   label: "#33415c",
   labelBackground: "#d9d9d9",
 };
