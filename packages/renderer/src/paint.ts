@@ -30,6 +30,17 @@ const THEME = {
   accentGlow: "rgba(47, 95, 208, 0.45)",
 };
 const CORNER = 8;
+/** パスの溝の幅 */
+const GROOVE_WIDTH = 4;
+/** 溝の重ね方。左上にずらした暗い線と右下にずらした明るい線が縁になり、その上に底を重ねる。 */
+const GROOVE = [
+  { offset: -1, width: GROOVE_WIDTH, color: "rgba(120, 136, 160, 0.9)" },
+  { offset: 1, width: GROOVE_WIDTH, color: "rgba(255, 255, 255, 0.95)" },
+  { offset: 0, width: GROOVE_WIDTH, color: "#c3ccd9" },
+  // 底の左上寄りを暗く、右下寄りを明るくして、深さを出す
+  { offset: -0.75, width: GROOVE_WIDTH - 2.5, color: "rgba(120, 136, 160, 0.45)" },
+  { offset: 0.75, width: GROOVE_WIDTH - 2.5, color: "rgba(224, 229, 236, 0.9)" },
+] as const;
 /** ブロックの角の丸み (styles.module.css の .card と合わせる) */
 const CARD_RADIUS = 8;
 const FRAME_RADIUS = 12;
@@ -234,17 +245,19 @@ export function paintDiagram(
   }
   ctx.globalAlpha = 1;
 
-  // パス。地に刻んだ溝に見えるよう、濃い線の右下に明るい線を添える。線はすべて同じ描き方なので、交差でも凹凸がつながる。
+  // パス。地に刻んだ溝として描く: 溝の左上の縁に暗い影、右下の縁に明るい光を置き、底を地より暗くする。
+  // 線はすべて同じ重ね方で縁 → 底の順に描くので、交差でも溝がつながる。
   // 動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
   ctx.globalAlpha = eased ** 3;
   ctx.lineCap = "butt";
-  for (const pass of ["light", "edge"] as const) {
+  ctx.lineJoin = "round";
+  for (const pass of GROOVE) {
     ctx.save();
-    if (pass === "light") ctx.translate(1, 1);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = pass === "light" ? THEME.light : THEME.edge;
+    ctx.translate(pass.offset, pass.offset);
+    ctx.lineWidth = pass.width;
+    ctx.strokeStyle = pass.color;
     for (const edge of layout.edges) {
-      ctx.setLineDash(edge.bundled ? [6, 3] : []);
+      ctx.setLineDash(edge.bundled ? [8, 5] : []);
       tracePolyline(ctx, edge.points);
       ctx.stroke();
     }
