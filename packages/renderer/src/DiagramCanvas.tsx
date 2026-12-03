@@ -221,6 +221,11 @@ export function DiagramCanvas(props: DiagramCanvasProps): ReactNode {
           defaultSize: { width: CARD_WIDTH, height: 200 },
           frameHeader: FRAME_HEADER_HEIGHT,
           laneLabelWidth: 184,
+          // ブロックの影が広がる分、間隔を広めに取る
+          gapX: 56,
+          gapY: 40,
+          bandGap: 56,
+          framePadding: 28,
           ...props.layoutOptions,
         },
       }),

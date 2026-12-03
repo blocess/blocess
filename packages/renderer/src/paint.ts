@@ -14,36 +14,94 @@ export interface DragLine {
   to: Point;
 }
 
-const COLORS = {
-  frameFill: "rgba(60, 80, 120, 0.05)",
-  frameStroke: "#9aa5b8",
-  edge: "rgba(0, 0, 0, 0.75)",
-  label: "#33415c",
-  labelBackground: "#d9d9d9",
+/**
+ * Neumorphism の色。styles.module.css の --blc-* と合わせる。
+ * 光は左上から当たる: 浮き出るもの (ブロック) は左上に明るい影・右下に暗い影、くぼむもの (枠、レーン、パス) はその逆を内側に置く。
+ */
+const THEME = {
+  base: "#e0e5ec",
+  light: "rgba(255, 255, 255, 0.75)",
+  shade: "rgba(163, 177, 198, 0.65)",
+  /** 枠のくぼみの内側。地よりわずかに暗くして、入れ子の深さが分かるようにする */
+  well: "rgba(163, 177, 198, 0.12)",
+  /** パスと矢印。影でぼやけた枠の中でも行き先を追えるよう、はっきりした濃い色にする */
+  edge: "#3a4454",
+  accent: "#2f5fd0",
+  accentGlow: "rgba(47, 95, 208, 0.45)",
 };
 const CORNER = 8;
+/** ブロックの角の丸み (styles.module.css の .card と合わせる) */
+const CARD_RADIUS = 8;
+const FRAME_RADIUS = 12;
+/** ブロックの影のずれと、ぼかし */
+const RAISE = 5;
+const RAISE_BLUR = 10;
+
+/**
+ * canvas の影のずれとぼかしは、transform の影響を受けない (画面の pixel で決まる)。
+ * 図の拡大率に合わせて、ここで掛け直す。
+ */
+function setShadow(ctx: CanvasRenderingContext2D, pixelScale: number, color: string, offset: number, blur: number): void {
+  ctx.shadowColor = color;
+  ctx.shadowOffsetX = offset * pixelScale;
+  ctx.shadowOffsetY = offset * pixelScale;
+  ctx.shadowBlur = blur * pixelScale;
+}
+
+function clearShadow(ctx: CanvasRenderingContext2D): void {
+  ctx.shadowColor = "transparent";
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.shadowBlur = 0;
+}
+
+/** 浮き出た面 (凸)。地と同じ色で塗り、左上に明るい影、右下に暗い影を落とす。 */
+function paintRaised(ctx: CanvasRenderingContext2D, pixelScale: number, box: Box, radius: number): void {
+  ctx.fillStyle = THEME.base;
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.width, box.height, radius);
+  setShadow(ctx, pixelScale, THEME.light, -RAISE, RAISE_BLUR);
+  ctx.fill();
+  setShadow(ctx, pixelScale, THEME.shade, RAISE, RAISE_BLUR);
+  ctx.fill();
+  clearShadow(ctx);
+  ctx.fill();
+}
+
+/** くぼんだ面 (凹)。内側の左上に暗い影、右下に明るい影を落とす。 */
+function paintSunken(ctx: CanvasRenderingContext2D, pixelScale: number, box: Box, radius: number, depth: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.width, box.height, radius);
+  ctx.clip();
+  ctx.fillStyle = THEME.well;
+  ctx.fillRect(box.x, box.y, box.width, box.height);
+  // 面の外側を塗り、その影だけを内側に落とす (塗った部分そのものは clip の外なので見えない)
+  const pad = depth * 6;
+  ctx.fillStyle = THEME.base;
+  ctx.beginPath();
+  ctx.rect(box.x - pad, box.y - pad, box.width + pad * 2, box.height + pad * 2);
+  ctx.roundRect(box.x, box.y, box.width, box.height, radius);
+  setShadow(ctx, pixelScale, THEME.shade, depth, depth * 2);
+  ctx.fill("evenodd");
+  setShadow(ctx, pixelScale, THEME.light, -depth, depth * 2);
+  ctx.fill("evenodd");
+  ctx.restore();
+}
 /** 矢印の三角の長さ */
 const ARROW_LENGTH = 8;
 
-/** レーン (登場人物ごとの行) の地。見出しは HTML で作り、ブロックと同じように描く。 */
-function paintLanes(ctx: CanvasRenderingContext2D, layout: LayoutResult, elements: Map<string, HTMLElement>): void {
+/** レーン (登場人物ごとの行) の地。1 行おきに浅くくぼませる。見出しは HTML で作り、ブロックと同じように描く。 */
+function paintLanes(ctx: CanvasRenderingContext2D, pixelScale: number, layout: LayoutResult, elements: Map<string, HTMLElement>): void {
   (layout.lanes ?? []).forEach((lane, index) => {
-    ctx.fillStyle = index % 2 === 0 ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.15)";
-    ctx.fillRect(0, lane.y, layout.width, lane.height);
-    ctx.strokeStyle = "#cfd5df";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, lane.y);
-    ctx.lineTo(layout.width, lane.y);
-    ctx.moveTo(0, lane.y + lane.height);
-    ctx.lineTo(layout.width, lane.y + lane.height);
-    ctx.stroke();
+    if (index % 2 === 0) paintSunken(ctx, pixelScale, { x: 0, y: lane.y + 4, width: layout.width, height: lane.height - 8 }, 14, 3);
     const label = elements.get(laneNodeId(lane.actorId));
     if (label) ctx.drawElementImage(label, 12, lane.y + 12, label.offsetWidth, label.offsetHeight);
   });
 }
 
-function strokePolyline(ctx: CanvasRenderingContext2D, points: Point[]): void {
+/** パスの線の道筋。線は三角の底辺で止める (三角と重ねない)。 */
+function tracePolyline(ctx: CanvasRenderingContext2D, points: Point[]): void {
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return;
@@ -54,12 +112,16 @@ function strokePolyline(ctx: CanvasRenderingContext2D, points: Point[]): void {
     const next = points[i + 1] as Point;
     ctx.arcTo(corner.x, corner.y, next.x, next.y, CORNER);
   }
-  // 線は三角の底辺で止める。半透明の色なので、三角と重ねるとそこだけ濃く見える
   const before = points.at(-2) ?? first;
   const baseX = last.x - ARROW_LENGTH;
   if (before.x <= baseX) ctx.lineTo(baseX, last.y);
-  ctx.stroke();
-  // 矢印 (到着側は必ず左から右へ入る)
+}
+
+/** 矢印の三角 (到着側は必ず左から右へ入る)。 */
+function fillArrowHead(ctx: CanvasRenderingContext2D, points: Point[]): void {
+  const last = points.at(-1);
+  if (!last) return;
+  const baseX = last.x - ARROW_LENGTH;
   ctx.beginPath();
   ctx.moveTo(last.x, last.y);
   ctx.lineTo(baseX, last.y - 4.5);
@@ -130,30 +192,69 @@ export function paintDiagram(
   shown.clear();
   for (const [id, box] of boxes) shown.set(id, box);
 
-  paintLanes(ctx, layout, elements);
+  // 影のずれとぼかしに掛ける倍率 (図の座標 → 画面の pixel)
+  const pixelScale = dpr * view.scale;
 
-  // 枠 (親が先に並んでいるので、外側から順に塗られる)
-  ctx.lineWidth = 1;
+  paintLanes(ctx, pixelScale, layout, elements);
+
+  // 枠 (親が先に並んでいるので、外側から順に塗られる)。ブロックをまとめる入れ物として、くぼませる。
   for (const node of layout.nodes) {
     if (node.kind !== "frame") continue;
-    const box = boxes.get(node.id) as Box;
-    ctx.beginPath();
-    ctx.roundRect(box.x, box.y, box.width, box.height, 10);
-    ctx.fillStyle = COLORS.frameFill;
-    ctx.fill();
-    ctx.strokeStyle = COLORS.frameStroke;
-    ctx.stroke();
+    paintSunken(ctx, pixelScale, boxes.get(node.id) as Box, FRAME_RADIUS, 4);
+    // 選択中の枠は、縁に差し色を足す
+    if (elements.get(node.id)?.dataset.selected !== undefined) {
+      const box = boxes.get(node.id) as Box;
+      ctx.beginPath();
+      ctx.roundRect(box.x, box.y, box.width, box.height, FRAME_RADIUS);
+      ctx.strokeStyle = THEME.accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
 
-  // パス。動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
-  ctx.globalAlpha = eased ** 3;
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = COLORS.edge;
-  ctx.fillStyle = COLORS.edge;
-  for (const edge of layout.edges) {
-    ctx.setLineDash(edge.bundled ? [6, 3] : []);
-    strokePolyline(ctx, edge.points);
+  // ブロックの面。パスより先に描く (あとに描くと、影が矢印の先を覆って薄く見せてしまう)。
+  for (const node of layout.nodes) {
+    const el = elements.get(node.id);
+    const box = boxes.get(node.id) as Box & { alpha: number };
+    if (!el || node.kind === "frame") continue;
+    ctx.globalAlpha = box.alpha;
+    // ブロックは地から浮き出させる。HTML の box-shadow は要素の外が描かれないので、影はここで描く。
+    const face = { x: box.x, y: box.y, width: el.offsetWidth, height: el.offsetHeight };
+    paintRaised(ctx, pixelScale, face, CARD_RADIUS);
+    // 選択中のブロックは、縁を差し色で光らせる
+    if (el.dataset.selected !== undefined) {
+      ctx.beginPath();
+      ctx.roundRect(face.x, face.y, face.width, face.height, CARD_RADIUS);
+      setShadow(ctx, pixelScale, THEME.accentGlow, 0, 8);
+      ctx.strokeStyle = THEME.accent;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      clearShadow(ctx);
+    }
   }
+  ctx.globalAlpha = 1;
+
+  // パス。地に刻んだ溝に見えるよう、濃い線の右下に明るい線を添える。線はすべて同じ描き方なので、交差でも凹凸がつながる。
+  // 動きの途中は最終の位置に薄く描き、終わりに向けて濃くする。
+  ctx.globalAlpha = eased ** 3;
+  ctx.lineCap = "butt";
+  for (const pass of ["light", "edge"] as const) {
+    ctx.save();
+    if (pass === "light") ctx.translate(1, 1);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = pass === "light" ? THEME.light : THEME.edge;
+    for (const edge of layout.edges) {
+      ctx.setLineDash(edge.bundled ? [6, 3] : []);
+      tracePolyline(ctx, edge.points);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.setLineDash([]);
+  ctx.fillStyle = THEME.edge;
+  for (const edge of layout.edges) fillArrowHead(ctx, edge.points);
+  ctx.strokeStyle = THEME.edge;
+  ctx.lineWidth = 1.5;
   ctx.globalAlpha = 1;
   ctx.setLineDash([4, 4]);
   if (drag) {
