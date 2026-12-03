@@ -232,6 +232,13 @@ test("操作のアイコンは、カードに pointer を載せている間だ�
   expect(await opacity(card)).toBe("1");
   expect(await opacity(other)).toBe("0");
   await expect(page).toHaveScreenshot("hover-actions.png");
+  // 確認したい点の印も同じ
+  await open(page, "fixture=invoice&expanded=all&findings=1&view=40,40,1");
+  const badge = page.locator(".blc-card .blc-finding").first();
+  expect(await badge.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
+  await badge.hover();
+  expect(await badge.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+  await page.mouse.move(1270, 790);
   // カードの中を入力している間は、pointer が離れても見える
   await card.locator("input.blc-name").focus();
   await page.mouse.move(1270, 790);
