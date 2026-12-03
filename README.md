@@ -36,14 +36,6 @@ deploy するときは、この repository ではなく、`@blocess/app` を読�
 pnpm create blocess my-flow
 ```
 
-> [!NOTE]
-> package はまだ npm に公開していません。公開するまでは、この repository で tarball を作って、そこから project を作ります。
->
-> ```sh
-> for p in core layout renderer app; do (cd packages/$p && pnpm pack --pack-destination ../../tmp/pack); done
-> node packages/create-blocess/index.js ../my-flow --from tmp/pack
-> ```
-
 D1 の作成、Cloudflare Access の設定、deploy の手順は、作った project の `README.md` にあります。
 
 ## package
