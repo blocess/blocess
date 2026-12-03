@@ -104,10 +104,14 @@ void main() {
     float depth = smoothstep(0.0, 1.0, -toTriangle(vPosition, vFirst, vSecond, vThird) / uHalfWidth);
     outColor = vec4(depth * uGrooveAmount, 0.0, 0.0, 0.0);
   } else if (vKind > 2.5) {
-    // 選択中のブロック: 押し込んだくぼみ。縁のすぐ内側が最も急で、内側へ入るほどなだらかになり、平らな底に着く
-    float signedDistance = toRoundedBox(vPosition, vFirst, vSecond, vThird.x);
-    float remaining = 1.0 - clamp(-signedDistance / uRaiseWidth, 0.0, 1.0);
-    float pressed = signedDistance < 0.0 ? vThird.y * (1.0 - remaining * remaining) : 0.0;
+    // 選択中のブロック: 押し込んだくぼみ。縁のすぐ内側が最も急で、内側へ入るほどなだらかになり、平らな底に着く。
+    // 縁からの距離は、左右の縁までと上下の縁までの、小さいほうをなめらかに取る。
+    // そのまま小さいほうを取ると、角の対角線で斜面の向きが急に変わり、影と光の境に線が出る (右上と左下の角)
+    vec2 toEdge = vSecond - abs(vPosition - vFirst);
+    float blend = max(uRaiseWidth - abs(toEdge.x - toEdge.y), 0.0) / uRaiseWidth;
+    float inside = min(toEdge.x, toEdge.y) - blend * blend * uRaiseWidth * 0.25;
+    float remaining = 1.0 - clamp(inside / uRaiseWidth, 0.0, 1.0);
+    float pressed = vThird.y * (1.0 - remaining * remaining);
     outColor = vec4(0.0, 0.0, 0.0, pressed);
   } else {
     // ブロック: 内側は高さ 1 の台。縁から外へ、uRaiseWidth の間で下る。
