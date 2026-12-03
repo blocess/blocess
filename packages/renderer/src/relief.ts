@@ -123,6 +123,8 @@ uniform vec3 uLightColor;
 uniform vec3 uShadeColor;
 uniform float uLightGain;
 uniform float uShadeGain;
+/** ブロックの影が、その中を通る溝を暗くする強さ */
+uniform float uCastGain;
 out vec4 outColor;
 void main() {
   vec2 texel = 1.0 / uSize;
@@ -142,6 +144,12 @@ void main() {
   float difference = dot(normal, light) - light.z;
   float lit = clamp(difference * uLightGain, 0.0, 1.0);
   float shaded = clamp(-difference * uShadeGain, 0.0, 1.0);
+  // ブロックが落とす影の中を通る溝は、影の分だけ全体を暗くし、光を弱める。
+  // ブロックだけの斜面から影の濃さを出し、その場所の溝の深さを掛ける
+  vec3 raisedNormal = normalize(vec3(-raiseSlope * uRaiseSteepness, 1.0));
+  float dimming = clamp(-(dot(raisedNormal, light) - light.z) * uShadeGain * uCastGain, 0.0, 1.0) * texture(uHeight, vUv).r;
+  shaded = clamp(shaded + dimming, 0.0, 1.0);
+  lit *= 1.0 - dimming;
   // 影の上に光を重ねる (色には透明度を掛けておく)
   vec4 color = vec4(uShadeColor * shaded, shaded);
   color = color * (1.0 - lit) + vec4(uLightColor * lit, lit);
@@ -162,6 +170,8 @@ export interface ReliefStyle {
   shadeColor: readonly [number, number, number];
   lightGain: number;
   shadeGain: number;
+  /** ブロックの影が、その中を通る溝を暗くする強さ */
+  castGain: number;
 }
 
 interface Programs {
@@ -416,6 +426,7 @@ export function renderRelief(width: number, height: number, shapes: ReliefShapes
   gl.uniform3f(gl.getUniformLocation(p.light, "uShadeColor"), ...style.shadeColor);
   gl.uniform1f(gl.getUniformLocation(p.light, "uLightGain"), style.lightGain);
   gl.uniform1f(gl.getUniformLocation(p.light, "uShadeGain"), style.shadeGain);
+  gl.uniform1f(gl.getUniformLocation(p.light, "uCastGain"), style.castGain);
   gl.bindVertexArray(p.lightArray);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   gl.bindVertexArray(null);
