@@ -1,6 +1,6 @@
 {
   "name": "@blocess/core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "blocess の図のデータと、それを変える操作",
   "repository": {
