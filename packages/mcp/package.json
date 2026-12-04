@@ -1,6 +1,6 @@
 {
   "name": "@blocess/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "blocess の図を AI Agent から読み書きするための MCP server (stdio)",
   "repository": {

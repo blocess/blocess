@@ -1,6 +1,6 @@
 {
   "name": "@blocess/renderer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "blocess の図を HTML-in-Canvas で描き、その場で編集する React の component",
   "repository": {
